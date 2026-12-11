@@ -1,7 +1,17 @@
-STATUS  │    topup     │ count_star() │
-│ varchar │   varchar    │    int64     │
-├─────────┼──────────────┼──────────────┤
-│ Fail    │ _N           │         2108 │
-│ Success │ _N           │          726 │
-│ _N      │ _N           │          337 │
-│ Fail    │ scratch card │           75 │
+SELECT
+    'WEB_PURCHASE' AS MONITORING_POINT,
+    COALESCE(NULLIF(TRIM("Correlation ID (evar207)"), ''), '_N') AS CORRELATION_ID,
+    msisdn AS MSISDN,
+    service_type AS TRX_TYPE,
+    strftime(ts, '%Y%m%d%H%M%S') AS HISTORY,
+    CAST(ts AS DATE) AS START_DATE,
+    hour(ts) AS START_HOUR,
+    CAST(ts AS TIME) AS START_TIME,
+    MAX(TRY_CAST("Amount (event45)" AS DECIMAL(18, 2))) AS CHARGE_AMOUNT,  -- MAX? confirm
+    COUNT(*) AS CORR_ID_COUNT,  -- the tool counts rows, not non-null IDs
+    MAX(CASE ... END) AS STATUS,  -- function? confirm
+    MAX(COALESCE("Top Up Type (eVar208)", '_N')) AS TOP_UP_TYPE,  -- function? confirm
+    '_N' AS VERSION  -- source? confirm
+FROM ...
+WHERE <the True/False filter condition>
+GROUP BY ALL
