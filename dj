@@ -1,17 +1,286 @@
-SELECT
-    'WEB_PURCHASE' AS MONITORING_POINT,
-    COALESCE(NULLIF(TRIM("Correlation ID (evar207)"), ''), '_N') AS CORRELATION_ID,
-    msisdn AS MSISDN,
-    service_type AS TRX_TYPE,
-    strftime(ts, '%Y%m%d%H%M%S') AS HISTORY,
-    CAST(ts AS DATE) AS START_DATE,
-    hour(ts) AS START_HOUR,
-    CAST(ts AS TIME) AS START_TIME,
-    MAX(TRY_CAST("Amount (event45)" AS DECIMAL(18, 2))) AS CHARGE_AMOUNT,  -- MAX? confirm
-    COUNT(*) AS CORR_ID_COUNT,  -- the tool counts rows, not non-null IDs
-    MAX(CASE ... END) AS STATUS,  -- function? confirm
-    MAX(COALESCE("Top Up Type (eVar208)", '_N')) AS TOP_UP_TYPE,  -- function? confirm
-    '_N' AS VERSION  -- source? confirm
-FROM ...
-WHERE <the True/False filter condition>
-GROUP BY ALL
+
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_version"/>
+					<Equals constant="" target="rdr_version"/>
+					<Equals constant="null" ignorecase="True" target="rdr_version"/>
+				</Or>
+			</Not>
+			<Assign append="False" source="rdr_version" target="version"/>
+			<Assign append="False" constant="_N" target="version"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_Status"/>
+					<Equals constant="" target="rdr_Status"/>
+					<Equals constant="null" ignorecase="True" target="rdr_Status"/>
+				</Or>
+			</Not>
+			<Iif>
+				<StrMatch field="rdr_Status" ignorecase="True" search="*Success*"/>
+				<Assign append="False" constant="Success" target="STATUS"/>
+				<Assign append="False" constant="Fail" target="STATUS"/>
+			</Iif>
+			<Assign append="False" constant="_N" target="STATUS"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_service_type"/>
+					<Equals constant="" target="rdr_service_type"/>
+					<Equals constant="null" ignorecase="True" target="rdr_service_type"/>
+				</Or>
+			</Not>
+			<Assign append="False" source="rdr_service_type" target="service_type"/>
+			<Assign append="False" constant="_N" target="service_type"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_MSISDN"/>
+					<Equals constant="" target="rdr_MSISDN"/>
+					<Equals constant="null" ignorecase="True" target="rdr_MSISDN"/>
+				</Or>
+			</Not>
+			<Assign append="False" source="rdr_MSISDN" target="MSISDN"/>
+			<Assign append="False" constant="_N" target="MSISDN"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_Correlation_ID"/>
+					<Equals constant="" target="rdr_Correlation_ID"/>
+					<Equals constant="null" ignorecase="True" target="rdr_Correlation_ID"/>
+				</Or>
+			</Not>
+			<Assign append="False" source="rdr_Correlation_ID" target="Correlation_ID"/>
+			<Assign append="False" constant="_N" target="Correlation_ID"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_topup"/>
+					<Equals constant="" target="rdr_topup"/>
+					<Equals constant="null" ignorecase="True" target="rdr_topup"/>
+				</Or>
+			</Not>
+			<Assign append="False" source="rdr_topup" target="topup"/>
+			<Assign append="False" constant="_N" target="topup"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_Charge"/>
+					<Equals constant="" target="rdr_Charge"/>
+					<Equals constant="null" ignorecase="True" target="rdr_Charge"/>
+				</Or>
+			</Not>
+			<StrReplace replace="" search="EGP" source="rdr_Charge"/>
+			<Assign append="False" constant="0" target="rdr_Charge"/>
+		</Iif>
+	</RuleBlock>
+	<Iif>
+		<Or>
+			<IsEmpty field="rdr_TIME_STAMP"/>
+			<Equals constant="" target="rdr_TIME_STAMP"/>
+			<Equals constant="null" ignorecase="True" target="rdr_TIME_STAMP"/>
+		</Or>
+		<RuleBlock>
+			<RuleBlock>
+				<Case>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Jan*"/>
+					<Assign append="False" constant="01" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Feb*"/>
+					<Assign append="False" constant="02" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Mar*"/>
+					<Assign append="False" constant="03" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Apr*"/>
+					<Assign append="False" constant="04" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*May*"/>
+					<Assign append="False" constant="05" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Jun*"/>
+					<Assign append="False" constant="06" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Jul*"/>
+					<Assign append="False" constant="07" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Aug*"/>
+					<Assign append="False" constant="08" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Sep*"/>
+					<Assign append="False" constant="09" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Oct*"/>
+					<Assign append="False" constant="10" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Nov*"/>
+					<Assign append="False" constant="11" target="month"/>
+					<StrMatch field="rdr_hist_md" ignorecase="True" search="*Dec*"/>
+					<Assign append="False" constant="12" target="month"/>
+					<Assign append="False" constant="01" target="month"/>
+				</Case>
+			</RuleBlock>
+			<RuleBlock>
+				<Case>
+					<StrMatch field="rdr_hist_md" search="* 1"/>
+					<Assign append="False" constant="01" target="day"/>
+					<StrMatch field="rdr_hist_md" search="* 2"/>
+					<Assign append="False" constant="02" target="day"/>
+					<StrMatch field="rdr_hist_md" search="* 3"/>
+					<Assign append="False" constant="03" target="day"/>
+					<StrMatch field="rdr_hist_md" search="* 4"/>
+					<Assign append="False" constant="04" target="day"/>
+					<StrMatch field="rdr_hist_md" search="* 5"/>
+					<Assign append="False" constant="05" target="day"/>
+					<StrMatch field="rdr_hist_md" search="* 6"/>
+					<Assign append="False" constant="06" target="day"/>
+					<StrMatch field="rdr_hist_md" search="* 7"/>
+					<Assign append="False" constant="07" target="day"/>
+					<StrMatch field="rdr_hist_md" search="* 8"/>
+					<Assign append="False" constant="08" target="day"/>
+					<StrMatch field="rdr_hist_md" search="* 9"/>
+					<Assign append="False" constant="09" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*10*"/>
+					<Assign append="False" constant="10" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*11*"/>
+					<Assign append="False" constant="11" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*12*"/>
+					<Assign append="False" constant="12" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*13"/>
+					<Assign append="False" constant="13" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*14*"/>
+					<Assign append="False" constant="14" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*15*"/>
+					<Assign append="False" constant="15" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*16*"/>
+					<Assign append="False" constant="16" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*17*"/>
+					<Assign append="False" constant="17" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*18*"/>
+					<Assign append="False" constant="18" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*19*"/>
+					<Assign append="False" constant="19" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*20*"/>
+					<Assign append="False" constant="20" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*21*"/>
+					<Assign append="False" constant="21" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*22*"/>
+					<Assign append="False" constant="22" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*23*"/>
+					<Assign append="False" constant="23" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*24*"/>
+					<Assign append="False" constant="24" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*25*"/>
+					<Assign append="False" constant="25" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*26*"/>
+					<Assign append="False" constant="26" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*27*"/>
+					<Assign append="False" constant="27" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*28*"/>
+					<Assign append="False" constant="28" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*29*"/>
+					<Assign append="False" constant="29" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*30*"/>
+					<Assign append="False" constant="30" target="day"/>
+					<StrMatch field="rdr_hist_md" search="*31*"/>
+					<Assign append="False" constant="31" target="day"/>
+					<Assign append="False" constant="01" target="day"/>
+				</Case>
+			</RuleBlock>
+			<RuleBlock>
+				<Case>
+					<StrMatch field="rdr_hist_hr" search="* 0&quot;"/>
+					<Assign append="False" constant="00" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="* 1&quot;"/>
+					<Assign append="False" constant="01" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="* 2&quot;"/>
+					<Assign append="False" constant="02" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="* 3&quot;"/>
+					<Assign append="False" constant="03" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="* 4&quot;"/>
+					<Assign append="False" constant="04" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="* 5&quot;"/>
+					<Assign append="False" constant="05" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="* 6&quot;"/>
+					<Assign append="False" constant="06" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="* 7&quot;"/>
+					<Assign append="False" constant="07" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="* 8&quot;"/>
+					<Assign append="False" constant="08" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="* 9&quot;"/>
+					<Assign append="False" constant="09" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*10*"/>
+					<Assign append="False" constant="10" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*11*"/>
+					<Assign append="False" constant="11" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*12*"/>
+					<Assign append="False" constant="12" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*13*"/>
+					<Assign append="False" constant="13" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*14*"/>
+					<Assign append="False" constant="14" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*15*"/>
+					<Assign append="False" constant="15" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*16*"/>
+					<Assign append="False" constant="16" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*17*"/>
+					<Assign append="False" constant="17" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*18*"/>
+					<Assign append="False" constant="18" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*19*"/>
+					<Assign append="False" constant="19" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*20*"/>
+					<Assign append="False" constant="20" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*21*"/>
+					<Assign append="False" constant="21" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*22*"/>
+					<Assign append="False" constant="22" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*23*"/>
+					<Assign append="False" constant="23" target="hour"/>
+					<StrMatch field="rdr_hist_hr" search="*24*"/>
+					<Assign append="False" constant="24" target="hour"/>
+					<Assign append="False" constant="01" target="hour"/>
+				</Case>
+			</RuleBlock>
+			<RuleBlock>
+				<StrReplace replace="" search=" " source="rdr_hist_yr"/>
+				<Assign append="True" source="month" target="rdr_hist_yr"/>
+				<Assign append="True" source="day" target="rdr_hist_yr"/>
+				<Assign append="True" source="hour" target="rdr_hist_yr"/>
+				<Assign append="False" source="rdr_hist_yr" target="HISTORY"/>
+				<Assign append="True" constant="0000" target="HISTORY"/>
+			</RuleBlock>
+		</RuleBlock>
+		<RuleBlock>
+			<StrReplace replace="" search="-" source="rdr_TIME_STAMP"/>
+			<StrReplace replace="" search=" " source="rdr_TIME_STAMP"/>
+			<StrReplace replace="" search=":" source="rdr_TIME_STAMP"/>
+			<StrReplace replace="" search="/" source="rdr_TIME_STAMP"/>
+			<StrReplace replace="" search="." source="rdr_TIME_STAMP"/>
+			<StrReplace replace="" search="T" source="rdr_TIME_STAMP"/>
+			<SubString from="1" length="14" source="rdr_TIME_STAMP"/>
+			<Assign append="False" source="rdr_TIME_STAMP" target="HISTORY"/>
+		</RuleBlock>
+	</Iif>
+	<RuleBlock>
+		<SubString from="1" length="8" source="HISTORY" target="START_DATE"/>
+		<SubString from="9" length="2" source="HISTORY" target="START_HOUR"/>
+		<Assign append="False" source="HISTORY" target="START_TIME"/>
+	</RuleBlock>
+	<Iif>
+		<Not>
+			<IsDouble field="START_DATE"/>
+		</Not>
+		<False/>
+	</Iif>
+</RuleBlock>
