@@ -1,35 +1,10 @@
-SELECT
-            'WEB_PURCHASE' AS MONITORING_POINT,
-
-            MAX(
-                TRY_CAST("Amount (event45)" AS DECIMAL(18, 2))
-            ) AS MAX_CHARGE_AMOUNT,
-
-            COUNT(
-                TRY_CAST("Correlation ID (evar207)" AS VARCHAR)
-            ) AS CORRELATION_ID_COUNT,
-
-            CASE
-                WHEN "Action Status (eVar85)" IS NULL
-                OR TRIM(TRY_CAST("Action Status (eVar85)" AS VARCHAR)) = ''
-                OR LOWER(TRIM(TRY_CAST("Action Status (eVar85)" AS VARCHAR))) = 'null'
-                    THEN '_N'
-                WHEN TRY_CAST("Action Status (eVar85)" AS VARCHAR) ILIKE '%Success%'
-                    THEN 'Success'
-                ELSE 'Fail'
-            END AS STATUS,
-
-            TRY_CAST("Top Up Type (eVar208)" AS VARCHAR) AS TOP_UP_TYPE
-
-        FROM read_csv_auto(
-            '{adoby_path}',
-            ignore_errors = TRUE,
-            all_varchar = TRUE,
-            filename = TRUE
-        )
-
-        GROUP BY
-            MAX_CHARGE_AMOUNT,
-            CORRELATION_ID_COUNT,
-            STATUS,
-            TOP_UP_TYPE
+TRY_CAST("Correlation ID (evar207)" AS VARCHAR) │ count_star() │
+│                     varchar                     │    int64     │
+├─────────────────────────────────────────────────┼──────────────┤
+│ PFWBS01261122174000755                          │            2 │
+│ PFWTP01261122120747002                          │            3 │
+│ PFWTP02261122210746918                          │            2 │
+│ PFWTP03261122121104419                          │            2 │
+│ PFWTP04261122120839263                          │            2 │
+│ NULL                                            │         3246 │
+│ PFWTP01261122224349433                          │            3 │
