@@ -1,44 +1,92 @@
+# WEB_PURCHASE -> DJ_T_ADOBE_3
+# Legacy rule: every empty / '' / 'null' value becomes '_N' (never NULL, never dropped).
+# Legacy Agg_new: GROUP BY CORRELATION_ID, HISTORY, MSISDN, START_DATE, START_HOUR, START_TIME, TRX_TYPE
+#                 measures CHARGE_AMOUNT, CORR_ID_COUNT (count), STATUS, TOP_UP_TYPE, VERSION
+
 df = con.query(f"""
     SELECT
-    'WEB_PURCHASE' AS MONITORING_POINT,
-    ANY_VALUE(TRY_CAST('{run_date_formatted}' AS DATE)) AS RUN_DATE,
-    ANY_VALUE(regexp_extract(filename, '[^/]+$')) AS INPUT_FILENAME,
-    ANY_VALUE(TRY_CAST("Timestamp (evar11)" AS VARCHAR)) AS TRANSACTION_TIMESTAMP,
-    ANY_VALUE('20' || TRY_CAST(msisdn AS VARCHAR)) AS MSISDN,
-    ANY_VALUE(TRY_CAST("Correlation ID (evar207)" AS VARCHAR)) AS CORRELATION_ID,
-    ANY_VALUE(TRY_CAST("Amount (event45)" AS VARCHAR)) AS CHARGE_AMOUNT,
-    CASE
-        WHEN TRY_CAST("Action Status (eVar85)" AS VARCHAR) ILIKE '%Success%'
-        THEN 'Success'
-        ELSE 'Fail'
-    END AS STATUS,
-    ANY_VALUE(TRY_CAST(service_type AS VARCHAR)) AS TRX_TYPE,
-FROM read_csv_auto(
-    '{adoby_path}',
-    ignore_errors = TRUE,
-    all_varchar = TRUE,
-    filename = TRUE
-)
-WHERE CAST(TRY_CAST("Timestamp (evar11)" AS TIMESTAMP) AS DATE)
-      = TRY_CAST('{run_date_formatted}' AS DATE)
+        'WEB_PURCHASE'                                          AS MONITORING_POINT,
+        ANY_VALUE(TRY_CAST('{run_date_formatted}' AS DATE))     AS RUN_DATE,
+        ANY_VALUE(INPUT_FILENAME)                               AS INPUT_FILENAME,
+        ANY_VALUE(TRANSACTION_TIMESTAMP)                        AS TRANSACTION_TIMESTAMP,
+        HISTORY,
+        SUBSTR(HISTORY, 1, 8)                                   AS START_DATE,
+        SUBSTR(HISTORY, 9, 2)                                   AS START_HOUR,
+        HISTORY                                                 AS START_TIME,
+        MSISDN,
+        CORRELATION_ID,
+        MAX(CHARGE_AMOUNT)                                      AS CHARGE_AMOUNT,   -- confirm measure in Agg_new
+        COUNT(*)                                                AS CORR_ID_COUNT,
+        MAX(STATUS)                                             AS STATUS,          -- confirm measure in Agg_new
+        MAX(TOP_UP_TYPE)                                        AS TOP_UP_TYPE,     -- confirm measure in Agg_new
+        '_N'                                                    AS VERSION,         -- no version column in the Adobe file
+        TRX_TYPE
+    FROM (
+        SELECT
+            regexp_extract(filename, '[^/]+$')                  AS INPUT_FILENAME,
 
-    AND COALESCE(TRIM("Action Status (eVar85)"), '') <> ''
-    AND LOWER(COALESCE(TRIM("Action Status (eVar85)"), '')) <> 'null'
+            CASE WHEN LOWER(TRIM(COALESCE("Timestamp (evar11)", ''))) IN ('', 'null') THEN '_N'
+                 ELSE TRIM("Timestamp (evar11)") END            AS TRANSACTION_TIMESTAMP,
 
-    AND COALESCE(TRIM(service_type), '') <> ''
-    AND LOWER(COALESCE(TRIM(service_type), '')) <> 'null'
+            -- legacy HISTORY: drop - : / . space T, keep 14 chars -> yyyyMMddHHmmss
+            CASE WHEN LOWER(TRIM(COALESCE("Timestamp (evar11)", ''))) IN ('', 'null') THEN '_N'
+                 ELSE SUBSTR(regexp_replace("Timestamp (evar11)", '[-:/. T]', '', 'g'), 1, 14) END
+                                                                AS HISTORY,
 
-    AND COALESCE(TRIM(TRY_CAST("Top Up Type (eVar208)" AS VARCHAR)), '') <> ''
-    AND LOWER(COALESCE(TRIM(TRY_CAST("Top Up Type (eVar208)" AS VARCHAR)), '')) <> 'null'
+            CASE WHEN LOWER(TRIM(COALESCE(msisdn, ''))) IN ('', 'null') THEN '_N'
+                 ELSE '20' || TRIM(msisdn) END                  AS MSISDN,
 
-GROUP BY
-    TRY_CAST("Amount (event45)" AS VARCHAR),
-    TRY_CAST("Correlation ID (evar207)" AS VARCHAR),  
-    CASE
-        WHEN TRY_CAST("Action Status (eVar85)" AS VARCHAR) ILIKE '%Success%'
-        THEN 'Success'
-        ELSE 'Fail'
-    END,
-    TRY_CAST("Top Up Type (eVar208)" AS VARCHAR)
-        """)
+            CASE WHEN LOWER(TRIM(COALESCE("Correlation ID (evar207)", ''))) IN ('', 'null') THEN '_N'
+                 ELSE TRIM("Correlation ID (evar207)") END      AS CORRELATION_ID,
 
+            -- legacy charge: strip 'EGP', empty -> 0
+            COALESCE(TRY_CAST(NULLIF(TRIM(REPLACE("Amount (event45)", 'EGP', '')), '') AS DECIMAL(18, 2)), 0)
+                                                                AS CHARGE_AMOUNT,
+
+            CASE WHEN LOWER(TRIM(COALESCE("Action Status (eVar85)", ''))) IN ('', 'null') THEN '_N'
+                 WHEN "Action Status (eVar85)" ILIKE '%Success%' THEN 'Success'
+                 ELSE 'Fail' END                                AS STATUS,
+
+            CASE WHEN LOWER(TRIM(COALESCE(service_type, ''))) IN ('', 'null') THEN '_N'
+                 ELSE TRIM(service_type) END                    AS TRX_TYPE,
+
+            CASE WHEN LOWER(TRIM(COALESCE("Top Up Type (eVar208)", ''))) IN ('', 'null') THEN '_N'
+                 ELSE TRIM("Top Up Type (eVar208)") END         AS TOP_UP_TYPE,
+
+            TRY_CAST("Timestamp (evar11)" AS TIMESTAMP)         AS TS
+        FROM read_csv_auto(
+            '{adoby_path}',
+            ignore_errors = TRUE,
+            all_varchar = TRUE,
+            filename = TRUE
+        )
+    )
+    WHERE CAST(TS AS DATE) = TRY_CAST('{run_date_formatted}' AS DATE)
+      AND TRX_TYPE <> '_N'          -- kept from your version (not in the legacy XML)
+
+    GROUP BY
+        CORRELATION_ID,
+        HISTORY,
+        MSISDN,
+        TRX_TYPE
+""").df()
+
+# Should print 0 for every column
+print(df.isna().sum())
+print(len(df))   # target: 910
+
+
+# --- If the count is still off, run this to see what each step removes ---
+check = con.query(f"""
+    SELECT
+        COUNT(*)                                                         AS raw_rows,
+        COUNT(*) FILTER (WHERE TRY_CAST("Timestamp (evar11)" AS TIMESTAMP) IS NULL)
+                                                                         AS timestamp_not_parsed,   -- dropped by the date filter
+        COUNT(*) FILTER (WHERE LOWER(TRIM(COALESCE(service_type, ''))) IN ('', 'null'))
+                                                                         AS no_service_type,
+        COUNT(*) FILTER (WHERE LOWER(TRIM(COALESCE("Correlation ID (evar207)", ''))) IN ('', 'null')
+                           AND LOWER(TRIM(COALESCE(service_type, ''))) NOT IN ('', 'null'))
+                                                                         AS topup_rows_without_corr_id
+    FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE, filename = TRUE)
+""").df()
+print(check)
