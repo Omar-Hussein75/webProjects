@@ -1,20 +1,7 @@
-WITH base AS (
-  SELECT
-    COALESCE(NULLIF(TRIM("Correlation ID (evar207)"), ''), '_N') AS corr,
-    CASE ... END AS status,  -- your existing CASE
-    COALESCE(NULLIF(TRIM("Top Up Type (eVar208)"), ''), '_N') AS topup,
-    *
-  FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE)
-)
-SELECT 'corr' AS k, COUNT(*) FROM (SELECT DISTINCT corr FROM base)
-UNION ALL SELECT 'corr+status', COUNT(*) FROM (SELECT DISTINCT corr, status FROM base)
-UNION ALL SELECT 'corr+status+topup', COUNT(*) FROM (SELECT DISTINCT corr, status, topup FROM base);
-
--- How the no-ID rows break down
-SELECT status, topup, COUNT(*) FROM base WHERE corr = '_N' GROUP BY ALL ORDER BY 3 DESC;
-
--- What the 6 repeated IDs look like
-SELECT corr, status, "Amount (event45)", topup, msisdn
-FROM base
-WHERE corr IN (SELECT corr FROM base WHERE corr <> '_N' GROUP BY corr HAVING COUNT(*) > 1)
-ORDER BY corr;
+STATUS  │    topup     │ count_star() │
+│ varchar │   varchar    │    int64     │
+├─────────┼──────────────┼──────────────┤
+│ Fail    │ _N           │         2108 │
+│ Success │ _N           │          726 │
+│ _N      │ _N           │          337 │
+│ Fail    │ scratch card │           75 │
