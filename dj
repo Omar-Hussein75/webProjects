@@ -1,135 +1,84 @@
+# Second flow -> DuckDB, following the legacy XML rule by rule.
+# Agg: GROUP BY CORRELATION_ID and STATUS; CORR_ID_COUNT = rows per group; other fields take one value per group.
 
-	<RuleBlock>
-		<Iif>
-			<Not>
-				<Or>
-					<IsEmpty field="rdr_Status"/>
-					<Equals constant="" target="rdr_Status"/>
-					<Equals constant="null" ignorecase="True" target="rdr_Status"/>
-				</Or>
-			</Not>
-			<Iif>
-				<StrMatch field="rdr_Status" ignorecase="True" search="*Success*"/>
-				<Assign append="False" constant="Success" target="STATUS"/>
-				<Assign append="False" constant="Fail" target="STATUS"/>
-			</Iif>
-			<Assign append="False" constant="_N" target="STATUS"/>
-		</Iif>
-	</RuleBlock>
-	<RuleBlock>
-		<Iif>
-			<Not>
-				<Or>
-					<IsEmpty field="rdr_service_type"/>
-					<Equals constant="" target="rdr_service_type"/>
-					<Equals constant="null" ignorecase="True" target="rdr_service_type"/>
-				</Or>
-			</Not>
-			<Assign append="False" source="rdr_service_type" target="service_type"/>
-			<Assign append="False" constant="_N" target="service_type"/>
-		</Iif>
-	</RuleBlock>
-	<RuleBlock>
-		<Iif>
-			<Not>
-				<Or>
-					<IsEmpty field="rdr_MSISDN"/>
-					<Equals constant="" target="rdr_MSISDN"/>
-					<Equals constant="null" ignorecase="True" target="rdr_MSISDN"/>
-				</Or>
-			</Not>
-			<Assign append="False" source="rdr_MSISDN" target="MSISDN"/>
-			<Assign append="False" constant="_N" target="MSISDN"/>
-		</Iif>
-	</RuleBlock>
-	<RuleBlock>
-		<Iif>
-			<Not>
-				<Or>
-					<IsEmpty field="rdr_Correlation_ID"/>
-					<Equals constant="" target="rdr_Correlation_ID"/>
-					<Equals constant="NA" target="rdr_Correlation_ID"/>
-					<Equals constant="null" ignorecase="True" target="rdr_Correlation_ID"/>
-				</Or>
-			</Not>
-			<Assign append="False" source="rdr_Correlation_ID" target="Correlation_ID"/>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_Digital_TRX_ID"/>
-						<Equals constant="" target="rdr_Digital_TRX_ID"/>
-						<Equals constant="NA" target="rdr_Digital_TRX_ID"/>
-						<Equals constant="null" ignorecase="True" target="rdr_Digital_TRX_ID"/>
-					</Or>
-				</Not>
-				<Assign append="False" source="rdr_Digital_TRX_ID" target="Correlation_ID"/>
-				<Assign append="False" constant="_N" target="Correlation_ID"/>
-			</Iif>
-		</Iif>
-	</RuleBlock>
-	<RuleBlock>
-		<Iif>
-			<Not>
-				<Or>
-					<IsEmpty field="rdr_topup"/>
-					<Equals constant="" target="rdr_topup"/>
-					<Equals constant="null" ignorecase="True" target="rdr_topup"/>
-				</Or>
-			</Not>
-			<Assign append="False" source="rdr_topup" target="topup"/>
-			<Assign append="False" constant="_N" target="topup"/>
-		</Iif>
-	</RuleBlock>
-	<RuleBlock>
-		<Iif>
-			<Not>
-				<Or>
-					<IsEmpty field="rdr_Charge"/>
-					<Equals constant="" target="rdr_Charge"/>
-					<Equals constant="null" ignorecase="True" target="rdr_Charge"/>
-				</Or>
-			</Not>
-			<StrReplace replace="" search="EGP" source="rdr_Charge"/>
-			<Assign append="False" constant="0" target="rdr_Charge"/>
-		</Iif>
-	</RuleBlock>
-	<RuleBlock>
-		<Iif>
-			<Not>
-				<Or>
-					<IsEmpty field="rdr_version"/>
-					<Equals constant="" target="rdr_version"/>
-					<Equals constant="null" ignorecase="True" target="rdr_version"/>
-				</Or>
-			</Not>
-			<Assign append="False" source="rdr_version" target="VERSION"/>
-			<Assign append="False" constant="0.0.0" target="VERSION"/>
-		</Iif>
-	</RuleBlock>
-	<Iif>
-		<Or>
-			<IsEmpty field="rdr_TIME_STAMP"/>
-			<Equals constant="" target="rdr_TIME_STAMP"/>
-			<Equals constant="null" ignorecase="True" target="rdr_TIME_STAMP"/>
-		</Or>
-		<RuleBlock>
-			<Assign append="False" constant="19700101000000" target="rdr_TIME_STAMP"/>
-			<Assign append="False" source="rdr_TIME_STAMP" target="HISTORY"/>
-		</RuleBlock>
-		<RuleBlock>
-			<StrReplace replace="" search="-" source="rdr_TIME_STAMP"/>
-			<StrReplace replace="" search=" " source="rdr_TIME_STAMP"/>
-			<StrReplace replace="" search=":" source="rdr_TIME_STAMP"/>
-			<StrReplace replace="" search="/" source="rdr_TIME_STAMP"/>
-			<StrReplace replace="" search="." source="rdr_TIME_STAMP"/>
-			<StrReplace replace="" search="T" source="rdr_TIME_STAMP"/>
-			<SubString from="1" length="14" source="rdr_TIME_STAMP"/>
-			<Assign append="False" source="rdr_TIME_STAMP" target="HISTORY"/>
-		</RuleBlock>
-	</Iif>
-	<RuleBlock>
-		<SubString from="1" length="8" source="HISTORY" target="START_DATE"/>
-		<SubString from="9" length="2" source="HISTORY" target="START_HOUR"/>
-		<Assign append="False" source="HISTORY" target="START_TIME"/>
-	</RuleBlock>
-</RuleBlock>
+# Legacy empty test, exactly as in every RuleBlock:
+#   IsEmpty(x) OR x = "" OR x = "null" (ignorecase)   -- no trimming, values are kept as-is
+con.execute("""
+    CREATE OR REPLACE MACRO is_empty(x) AS
+        (x IS NULL OR x = '' OR lower(x) = 'null')
+""")
+
+# Raw column that feeds rdr_version. Leave as NULL if the file has none (VERSION becomes '0.0.0').
+version_col = 'NULL::VARCHAR'          # e.g. '"Version (evar12)"'
+
+df = con.query(f"""
+    SELECT
+        'WEB_PURCHASE'                                  AS MONITORING_POINT,
+        TRY_CAST('{run_date_formatted}' AS DATE)        AS RUN_DATE,
+        ANY_VALUE(INPUT_FILENAME)                       AS INPUT_FILENAME,
+        ANY_VALUE(HISTORY)                              AS HISTORY,
+        SUBSTR(ANY_VALUE(HISTORY), 1, 8)                AS START_DATE,
+        SUBSTR(ANY_VALUE(HISTORY), 9, 2)                AS START_HOUR,
+        ANY_VALUE(HISTORY)                              AS START_TIME,
+        ANY_VALUE(MSISDN)                               AS MSISDN,
+        CORRELATION_ID,
+        ANY_VALUE(CHARGE_AMOUNT)                        AS CHARGE_AMOUNT,
+        ANY_VALUE(TOP_UP_TYPE)                          AS TOP_UP_TYPE,
+        ANY_VALUE(VERSION)                              AS VERSION,
+        ANY_VALUE(TRX_TYPE)                             AS TRX_TYPE,
+        COUNT(*)                                        AS CORR_ID_COUNT,
+        STATUS
+    FROM (
+        SELECT
+            regexp_extract(filename, '[^/]+$')          AS INPUT_FILENAME,
+
+            -- STATUS: empty -> '_N'; contains 'Success' (any case) -> 'Success'; else 'Fail'
+            CASE WHEN is_empty("Action Status (eVar85)")          THEN '_N'
+                 WHEN "Action Status (eVar85)" ILIKE '%Success%'  THEN 'Success'
+                 ELSE 'Fail'
+            END                                         AS STATUS,
+
+            -- service_type: empty -> '_N'
+            CASE WHEN is_empty(service_type) THEN '_N' ELSE service_type END
+                                                        AS TRX_TYPE,
+
+            -- MSISDN: empty -> '_N'
+            CASE WHEN is_empty(msisdn) THEN '_N' ELSE msisdn END
+                                                        AS MSISDN,
+
+            -- Correlation_ID: Correlation ID, else Digital TRX ID, else '_N'
+            -- ('NA' counts as empty, case-sensitive, for both)
+            CASE WHEN NOT (is_empty("Correlation ID (evar207)") OR "Correlation ID (evar207)" = 'NA')
+                     THEN "Correlation ID (evar207)"
+                 WHEN NOT (is_empty("Digital Trx ID (evar84)") OR "Digital Trx ID (evar84)" = 'NA')
+                     THEN "Digital Trx ID (evar84)"
+                 ELSE '_N'
+            END                                         AS CORRELATION_ID,
+
+            -- topup: empty -> '_N'
+            CASE WHEN is_empty("Top Up Type (eVar208)") THEN '_N' ELSE "Top Up Type (eVar208)" END
+                                                        AS TOP_UP_TYPE,
+
+            -- Charge: remove 'EGP' (case-sensitive); empty -> '0'. Kept as text, like the legacy field.
+            CASE WHEN is_empty("Amount (event45)") THEN '0'
+                 ELSE REPLACE("Amount (event45)", 'EGP', '')
+            END                                         AS CHARGE_AMOUNT,
+
+            -- VERSION: empty -> '0.0.0'
+            CASE WHEN is_empty({version_col}) THEN '0.0.0' ELSE {version_col} END
+                                                        AS VERSION,
+
+            -- HISTORY: empty -> '19700101000000';
+            -- else remove - space : / . T (uppercase only) and keep the first 14 characters
+            CASE WHEN is_empty("Timestamp (evar11)") THEN '19700101000000'
+                 ELSE SUBSTR(regexp_replace("Timestamp (evar11)", '[-:/. T]', '', 'g'), 1, 14)
+            END                                         AS HISTORY
+        FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE, filename = TRUE)
+    )
+    GROUP BY
+        CORRELATION_ID,
+        STATUS
+""").df()
+
+print(df.isna().sum())   # should be 0 for every column
+print(len(df))
