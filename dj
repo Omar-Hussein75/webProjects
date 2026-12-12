@@ -1,73 +1,135 @@
-# Second flow -> DuckDB, same style as the WEB_PURCHASE query.
-# Legacy rules from this flow's XML:
-#   - empty / '' / 'null' -> '_N'
-#   - Correlation ID: use Digital TRX ID when Correlation ID is empty or 'NA'; '_N' if both are missing
-#   - VERSION: empty -> '0.0.0'
-#   - Timestamp: empty -> HISTORY '19700101000000' (no date filter in the XML)
-# Agg: measures = CORR_ID_COUNT (count) and STATUS; every other field is a dimension (GROUP BY ALL).
-# TODO-CONFIRM: raw column names below, and the STATUS measure function (MAX used here).
 
-con.execute("""
-    CREATE OR REPLACE MACRO n(x) AS
-        CASE WHEN LOWER(TRIM(COALESCE(x, ''))) IN ('', 'null') THEN '_N' ELSE TRIM(x) END
-""")
-
-df = con.query(f"""
-    SELECT
-        'WEB_PURCHASE'                                  AS MONITORING_POINT,   -- TODO-CONFIRM for this flow
-        TRY_CAST('{run_date_formatted}' AS DATE)        AS RUN_DATE,
-        ANY_VALUE(INPUT_FILENAME)                       AS INPUT_FILENAME,
-        HISTORY,
-        SUBSTR(HISTORY, 1, 8)                           AS START_DATE,
-        SUBSTR(HISTORY, 9, 2)                           AS START_HOUR,
-        HISTORY                                         AS START_TIME,
-        MSISDN,
-        CORRELATION_ID,
-        CHARGE_AMOUNT,
-        TOP_UP_TYPE,
-        VERSION,
-        TRX_TYPE,
-        COUNT(*)                                        AS CORR_ID_COUNT,   -- measure
-        MAX(STATUS)                                     AS STATUS           -- measure (confirm function)
-    FROM (
-        SELECT
-            regexp_extract(filename, '[^/]+$')          AS INPUT_FILENAME,
-
-            CASE WHEN n("Timestamp (evar11)") = '_N' THEN '19700101000000'
-                 ELSE SUBSTR(regexp_replace("Timestamp (evar11)", '[-:/. T]', '', 'g'), 1, 14)
-            END                                         AS HISTORY,
-
-            CASE WHEN n(msisdn) = '_N' THEN '_N' ELSE '20' || n(msisdn) END
-                                                        AS MSISDN,
-
-            -- Correlation ID, falling back to Digital TRX ID ('NA' counts as empty, case-sensitive)
-            CASE WHEN n("Correlation ID (evar207)") NOT IN ('_N', 'NA') THEN n("Correlation ID (evar207)")
-                 WHEN n("Digital Trx ID (evar84)")  NOT IN ('_N', 'NA') THEN n("Digital Trx ID (evar84)")
-                 ELSE '_N'
-            END                                         AS CORRELATION_ID,
-
-            COALESCE(TRY_CAST(NULLIF(TRIM(REPLACE("Amount (event45)", 'EGP', '')), '') AS DECIMAL(18, 2)), 0)
-                                                        AS CHARGE_AMOUNT,
-
-            CASE WHEN n("Action Status (eVar85)") = '_N' THEN '_N'
-                 WHEN "Action Status (eVar85)" ILIKE '%Success%' THEN 'Success'
-                 ELSE 'Fail'
-            END                                         AS STATUS,
-
-            n(service_type)                             AS TRX_TYPE,
-            n("Top Up Type (eVar208)")                  AS TOP_UP_TYPE,
-
-            -- replace NULL::VARCHAR with this flow's version column
-            CASE WHEN n(NULL::VARCHAR) = '_N' THEN '0.0.0' ELSE n(NULL::VARCHAR) END
-                                                        AS VERSION
-        FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE, filename = TRUE)
-    )
-    -- The XML has no row filter. Uncomment these only if this flow is filtered upstream,
-    -- like the first one was:
-    -- WHERE SUBSTR(HISTORY, 1, 8) = strftime(TRY_CAST('{run_date_formatted}' AS DATE), '%Y%m%d')
-    --   AND TRX_TYPE <> '_N'
-    GROUP BY ALL
-""").df()
-
-print(df.isna().sum())   # should be 0 everywhere
-print(len(df))
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_Status"/>
+					<Equals constant="" target="rdr_Status"/>
+					<Equals constant="null" ignorecase="True" target="rdr_Status"/>
+				</Or>
+			</Not>
+			<Iif>
+				<StrMatch field="rdr_Status" ignorecase="True" search="*Success*"/>
+				<Assign append="False" constant="Success" target="STATUS"/>
+				<Assign append="False" constant="Fail" target="STATUS"/>
+			</Iif>
+			<Assign append="False" constant="_N" target="STATUS"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_service_type"/>
+					<Equals constant="" target="rdr_service_type"/>
+					<Equals constant="null" ignorecase="True" target="rdr_service_type"/>
+				</Or>
+			</Not>
+			<Assign append="False" source="rdr_service_type" target="service_type"/>
+			<Assign append="False" constant="_N" target="service_type"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_MSISDN"/>
+					<Equals constant="" target="rdr_MSISDN"/>
+					<Equals constant="null" ignorecase="True" target="rdr_MSISDN"/>
+				</Or>
+			</Not>
+			<Assign append="False" source="rdr_MSISDN" target="MSISDN"/>
+			<Assign append="False" constant="_N" target="MSISDN"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_Correlation_ID"/>
+					<Equals constant="" target="rdr_Correlation_ID"/>
+					<Equals constant="NA" target="rdr_Correlation_ID"/>
+					<Equals constant="null" ignorecase="True" target="rdr_Correlation_ID"/>
+				</Or>
+			</Not>
+			<Assign append="False" source="rdr_Correlation_ID" target="Correlation_ID"/>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_Digital_TRX_ID"/>
+						<Equals constant="" target="rdr_Digital_TRX_ID"/>
+						<Equals constant="NA" target="rdr_Digital_TRX_ID"/>
+						<Equals constant="null" ignorecase="True" target="rdr_Digital_TRX_ID"/>
+					</Or>
+				</Not>
+				<Assign append="False" source="rdr_Digital_TRX_ID" target="Correlation_ID"/>
+				<Assign append="False" constant="_N" target="Correlation_ID"/>
+			</Iif>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_topup"/>
+					<Equals constant="" target="rdr_topup"/>
+					<Equals constant="null" ignorecase="True" target="rdr_topup"/>
+				</Or>
+			</Not>
+			<Assign append="False" source="rdr_topup" target="topup"/>
+			<Assign append="False" constant="_N" target="topup"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_Charge"/>
+					<Equals constant="" target="rdr_Charge"/>
+					<Equals constant="null" ignorecase="True" target="rdr_Charge"/>
+				</Or>
+			</Not>
+			<StrReplace replace="" search="EGP" source="rdr_Charge"/>
+			<Assign append="False" constant="0" target="rdr_Charge"/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Not>
+				<Or>
+					<IsEmpty field="rdr_version"/>
+					<Equals constant="" target="rdr_version"/>
+					<Equals constant="null" ignorecase="True" target="rdr_version"/>
+				</Or>
+			</Not>
+			<Assign append="False" source="rdr_version" target="VERSION"/>
+			<Assign append="False" constant="0.0.0" target="VERSION"/>
+		</Iif>
+	</RuleBlock>
+	<Iif>
+		<Or>
+			<IsEmpty field="rdr_TIME_STAMP"/>
+			<Equals constant="" target="rdr_TIME_STAMP"/>
+			<Equals constant="null" ignorecase="True" target="rdr_TIME_STAMP"/>
+		</Or>
+		<RuleBlock>
+			<Assign append="False" constant="19700101000000" target="rdr_TIME_STAMP"/>
+			<Assign append="False" source="rdr_TIME_STAMP" target="HISTORY"/>
+		</RuleBlock>
+		<RuleBlock>
+			<StrReplace replace="" search="-" source="rdr_TIME_STAMP"/>
+			<StrReplace replace="" search=" " source="rdr_TIME_STAMP"/>
+			<StrReplace replace="" search=":" source="rdr_TIME_STAMP"/>
+			<StrReplace replace="" search="/" source="rdr_TIME_STAMP"/>
+			<StrReplace replace="" search="." source="rdr_TIME_STAMP"/>
+			<StrReplace replace="" search="T" source="rdr_TIME_STAMP"/>
+			<SubString from="1" length="14" source="rdr_TIME_STAMP"/>
+			<Assign append="False" source="rdr_TIME_STAMP" target="HISTORY"/>
+		</RuleBlock>
+	</Iif>
+	<RuleBlock>
+		<SubString from="1" length="8" source="HISTORY" target="START_DATE"/>
+		<SubString from="9" length="2" source="HISTORY" target="START_HOUR"/>
+		<Assign append="False" source="HISTORY" target="START_TIME"/>
+	</RuleBlock>
+</RuleBlock>
