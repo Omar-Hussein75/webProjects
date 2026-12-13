@@ -1,21 +1,4 @@
-CREATE OR REPLACE MACRO is_empty(x) AS (x IS NULL OR x = '' OR lower(x) = 'null');
-
-WITH b AS (
-    SELECT
-        CASE WHEN NOT (is_empty("Correlation ID (evar207)") OR "Correlation ID (evar207)" = 'NA') THEN "Correlation ID (evar207)"
-             WHEN NOT (is_empty("Digital Trx ID (evar84)")  OR "Digital Trx ID (evar84)"  = 'NA') THEN "Digital Trx ID (evar84)"
-             ELSE '_N' END AS corr,
-        "Correlation ID (evar207)" AS raw_corr,
-        CASE WHEN is_empty("Action Status (eVar85)") THEN '_N'
-             WHEN "Action Status (eVar85)" ILIKE '%Success%' THEN 'Success' ELSE 'Fail' END AS status
-    FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE)
-    WHERE NOT is_empty(service_type)
-)
-SELECT
-    COUNT(*)                                                         AS service_rows,
-    COUNT(*) FILTER (WHERE is_empty(raw_corr) OR raw_corr = 'NA')    AS no_corr_id,
-    COUNT(*) FILTER (WHERE (is_empty(raw_corr) OR raw_corr = 'NA')
-                       AND corr <> '_N')                             AS filled_from_digital_trx,
-    COUNT(*) FILTER (WHERE corr = '_N')                              AS still_N,
-    (SELECT COUNT(*) FROM (SELECT DISTINCT corr, status FROM b))     AS groups_corr_status
-FROM b;
+service_rows │ no_corr_id │ filled_from_digital_trx │ still_N │ groups_corr_status │
+│    int64     │   int64    │          int64          │  int64  │       int64        │
+├──────────────┼────────────┼─────────────────────────┼─────────┼────────────────────┤
+│        53763 │       6655 │                       0 │    6655 │              46831 
