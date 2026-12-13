@@ -1,17 +1,15 @@
-    col           │ filled │ distinct_values │
-│        varchar         │ int64  │      int64      │
-├────────────────────────┼────────┼─────────────────┤
-│ Timestamp (eVar21)     │   6655 │            4975 │
-│ Customer ID (eVar15)   │   3748 │            1843 │
-│ msisdn                 │   3748 │            1843 │
-│ Mobile Device          │   6655 │             412 │
-│ App Version (eVar25)   │   6655 │              60 │
-│ Day & Hour             │   6655 │              23 │
-│ Action Name (rprop1)   │   6655 │               5 │
-│ Action Status (eVar30) │   6644 │               2 │
-│ Operating System Types │   6655 │               1 │
-│ Actions                │   6655 │               1 │
-│ service_type           │   6655 │               1 │
-├────────────────────────┴────────┴─────────────────┤
-│ 11 rows                                 3 columns │
-└───────────────────────────────────────────────────┘
+WITH b AS (
+    SELECT
+        CASE WHEN NOT (is_empty("Correlation ID (evar207)") OR "Correlation ID (evar207)" = 'NA') THEN "Correlation ID (evar207)"
+             WHEN NOT (is_empty("Digital Trx ID (evar84)")  OR "Digital Trx ID (evar84)"  = 'NA') THEN "Digital Trx ID (evar84)"
+             ELSE '_N' END AS corr,
+        CASE WHEN is_empty("Action Status (eVar30)") THEN '_N'
+             WHEN "Action Status (eVar30)" ILIKE '%Success%' THEN 'Success' ELSE 'Fail' END AS status,
+        CASE WHEN is_empty("Timestamp (eVar21)") THEN '19700101000000'
+             ELSE SUBSTR(regexp_replace("Timestamp (eVar21)", '[-:/. T]', '', 'g'), 1, 14) END AS history
+    FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE)
+    WHERE NOT is_empty(service_type)
+)
+SELECT
+    (SELECT COUNT(*) FROM (SELECT DISTINCT corr, status FROM b))          AS corr_status,
+    (SELECT COUNT(*) FROM (SELECT DISTINCT corr, status, history FROM b)) AS corr_status_history;
