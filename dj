@@ -1,13 +1,17 @@
-WITH r AS (
-    SELECT *
-    FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE)
-    WHERE NOT is_empty(service_type)
-      AND (is_empty("Correlation ID (evar207)") OR "Correlation ID (evar207)" = 'NA')
-)
-SELECT col,
-       COUNT(*)            AS filled,
-       COUNT(DISTINCT val) AS distinct_values
-FROM (UNPIVOT r ON COLUMNS(*) INTO NAME col VALUE val)
-WHERE NOT is_empty(val)
-GROUP BY col
-ORDER BY distinct_values DESC;
+    col           │ filled │ distinct_values │
+│        varchar         │ int64  │      int64      │
+├────────────────────────┼────────┼─────────────────┤
+│ Timestamp (eVar21)     │   6655 │            4975 │
+│ Customer ID (eVar15)   │   3748 │            1843 │
+│ msisdn                 │   3748 │            1843 │
+│ Mobile Device          │   6655 │             412 │
+│ App Version (eVar25)   │   6655 │              60 │
+│ Day & Hour             │   6655 │              23 │
+│ Action Name (rprop1)   │   6655 │               5 │
+│ Action Status (eVar30) │   6644 │               2 │
+│ Operating System Types │   6655 │               1 │
+│ Actions                │   6655 │               1 │
+│ service_type           │   6655 │               1 │
+├────────────────────────┴────────┴─────────────────┤
+│ 11 rows                                 3 columns │
+└───────────────────────────────────────────────────┘
