@@ -1,33 +1,42 @@
+-- AVA_PURCHASE. Empty, '' or 'null' -> NULL everywhere.
+-- Pattern used for every column:  CASE WHEN LOWER(x) IN ('', 'null') THEN NULL ELSE x END
+-- (a real NULL also comes out NULL, because LOWER(NULL) IN (...) is not true)
+
 SELECT
-                'AVA_PURCHASE' AS MONITORING_POINT,
-                TRY_CAST("Day & Hour" AS VARCHAR)                     AS DAY_HOUR,
-                regexp_extract(
-                filename,
-                '[^/]+$'
-                ) AS INPUT_FILENAME,
-                TRY_CAST("Timestamp (eVar21)" AS VARCHAR)             AS TRANSACTION_TIMESTAMP,
-                '20' || TRY_CAST(msisdn AS VARCHAR)                   AS MSISDN,
-                TRY_CAST("Correlation ID (evar140)" AS VARCHAR)       AS CORRELATION_ID,
-                TRY_CAST("Digital Trx ID (eVar24)" AS VARCHAR)        AS DIGITAL_TRX_ID,
-                TRY_CAST("App Version (eVar25)" AS VARCHAR)           AS VERSION,
-                CASE
-                    WHEN "Action Status (eVar30)" IS NULL
-                    OR TRIM(TRY_CAST("Action Status (eVar30)" AS VARCHAR)) = ''
-                    OR LOWER(TRIM(TRY_CAST("Action Status (eVar30)" AS VARCHAR))) = 'null'
-                    THEN '_N'
-                    WHEN TRY_CAST("Action Status (eVar30)" AS VARCHAR) ILIKE '%Success%'
-                    OR COALESCE(ERROR_CODE, '') ILIKE '%Success%'  
-                    THEN 'Success'
-                    ELSE 'Fail'
-                END AS STATUS,
-                TRY_CAST("Error Code (prop16)" AS VARCHAR) AS ERROR_CODE,
-                TRY_CAST("Operating System Types" AS VARCHAR) AS TOP_UP_TYPE,
-                TRY_CAST("service_type" AS VARCHAR) AS TRX_TYPE,
-                TRY_CAST("Amount (event45)" AS VARCHAR) AS CHARGE_AMOUNT,
-                COUNT(*) AS CORR_ID_COUNT
-            FROM read_csv_auto('{adoby_path}', ignore_errors=TRUE, all_varchar=TRUE)
-            WHERE TRX_TYPE <> NULL AND  CAST(TRANSACTION_TIMESTAMP AS DATE) = TRY_CAST('{run_date_formatted}' AS DATE)
-            GROUP BY 
-            CORRELATION_ID,
-            STATUS,
-            TRANSACTION_TIMESTAMP
+    'AVA_PURCHASE'                                                              AS MONITORING_POINT,
+    ANY_VALUE(CASE WHEN LOWER("Day & Hour") IN ('', 'null') THEN NULL ELSE "Day & Hour" END)
+                                                                                AS DAY_HOUR,
+    ANY_VALUE(regexp_extract(filename, '[^/]+$'))                               AS INPUT_FILENAME,
+    ANY_VALUE("Timestamp (eVar21)")                                             AS TRANSACTION_TIMESTAMP,
+    -- legacy HISTORY: remove - space : / . T, keep 14 chars (yyyyMMddHHmmss)
+    SUBSTR(regexp_replace("Timestamp (eVar21)", '[-:/. T]', '', 'g'), 1, 14)    AS HISTORY,
+    ANY_VALUE(CASE WHEN LOWER(msisdn) IN ('', 'null') THEN NULL ELSE '20' || msisdn END)
+                                                                                AS MSISDN,
+    CASE WHEN LOWER("Correlation ID (evar140)") IN ('', 'null') THEN NULL
+         ELSE "Correlation ID (evar140)" END                                    AS CORRELATION_ID,
+    ANY_VALUE(CASE WHEN LOWER("Digital Trx ID (eVar24)") IN ('', 'null') THEN NULL
+                   ELSE "Digital Trx ID (eVar24)" END)                          AS DIGITAL_TRX_ID,
+    ANY_VALUE(CASE WHEN LOWER("App Version (eVar25)") IN ('', 'null') THEN NULL
+                   ELSE "App Version (eVar25)" END)                             AS VERSION,
+    CASE
+        WHEN LOWER("Action Status (eVar30)") IN ('', 'null')  THEN NULL
+        WHEN "Action Status (eVar30)" ILIKE '%Success%'        THEN 'Success'
+        WHEN "Error Code (prop16)"    ILIKE '%Success%'        THEN 'Success'   -- Fail + Error Code Success -> Success
+        ELSE 'Fail'
+    END                                                                         AS STATUS,
+    ANY_VALUE(CASE WHEN LOWER("Error Code (prop16)") IN ('', 'null') THEN NULL
+                   ELSE "Error Code (prop16)" END)                              AS ERROR_CODE,
+    ANY_VALUE(CASE WHEN LOWER("Operating System Types") IN ('', 'null') THEN NULL
+                   ELSE "Operating System Types" END)                           AS TOP_UP_TYPE,
+    ANY_VALUE(service_type)                                                     AS TRX_TYPE,
+    -- legacy charge: remove 'EGP', round to 2 decimals
+    ANY_VALUE(ROUND(TRY_CAST(REPLACE("Amount (event45)", 'EGP', '') AS DOUBLE), 2))
+                                                                                AS CHARGE_AMOUNT,
+    COUNT(*)                                                                    AS CORR_ID_COUNT
+FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE, filename = TRUE)
+WHERE LOWER(service_type) NOT IN ('', 'null')       -- also drops real NULLs
+  AND TRY_CAST(TRY_CAST("Timestamp (eVar21)" AS TIMESTAMP) AS DATE) = TRY_CAST('{run_date_formatted}' AS DATE)
+GROUP BY
+    CORRELATION_ID,
+    STATUS,
+    HISTORY
