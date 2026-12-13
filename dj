@@ -1,17 +1,19 @@
--- 1. Lines DuckDB could not read
-SELECT COUNT(*) AS rows_read
-FROM read_csv('{adoby_path}', all_varchar = TRUE, store_rejects = TRUE);
-
-SELECT COUNT(*) AS rejected_lines FROM reject_errors;
-
--- 2. Rows that collapse because the time or status is in another column
+WITH b AS (
+    SELECT
+        CASE WHEN NOT (is_empty("Correlation ID (eVar140)") OR "Correlation ID (eVar140)" = 'NA') THEN "Correlation ID (eVar140)"
+             WHEN NOT (is_empty("Digital Trx ID (eVar24)")  OR "Digital Trx ID (eVar24)"  = 'NA') THEN "Digital Trx ID (eVar24)"
+             ELSE '_N' END                                                       AS corr,
+        CASE WHEN is_empty("Action Status (eVar30)") THEN '_N'
+             WHEN "Action Status (eVar30)" ILIKE '%Success%' THEN 'Success' ELSE 'Fail' END AS status,
+        CASE WHEN is_empty("Timestamp (eVar21)") THEN '19700101000000'
+             ELSE SUBSTR(regexp_replace("Timestamp (eVar21)", '[-:/. T]', '', 'g'), 1, 14) END AS history,
+        CASE WHEN is_empty(msisdn) THEN '_N' ELSE msisdn END                     AS msisdn,
+        CASE WHEN is_empty(service_type) THEN '_N' ELSE service_type END         AS trx
+    FROM read_csv('{adoby_path}', all_varchar = TRUE, store_rejects = TRUE)
+)
 SELECT
-    COUNT(*)                                                     AS service_rows,
-    COUNT(*) FILTER (WHERE is_empty("Timestamp (eVar21)"))       AS ts21_empty,
-    COUNT(*) FILTER (WHERE is_empty("Timestamp (eVar21)")
-                       AND NOT is_empty("Timestamp (evar11)"))   AS ts_only_in_evar11,
-    COUNT(*) FILTER (WHERE is_empty("Action Status (eVar30)"))   AS status30_empty,
-    COUNT(*) FILTER (WHERE is_empty("Action Status (eVar30)")
-                       AND NOT is_empty("Action Status (eVar85)")) AS status_only_in_evar85
-FROM read_csv('{adoby_path}', all_varchar = TRUE, store_rejects = TRUE)
-WHERE NOT is_empty(service_type);
+    (SELECT COUNT(*) FROM (SELECT DISTINCT corr, status, history              FROM b WHERE trx <> '_N')) AS current_keys,
+    (SELECT COUNT(*) FROM (SELECT DISTINCT corr, status, history, msisdn      FROM b WHERE trx <> '_N')) AS plus_msisdn,
+    (SELECT COUNT(*) FROM (SELECT DISTINCT corr, status, history, trx         FROM b WHERE trx <> '_N')) AS plus_trx,
+    (SELECT COUNT(*) FROM (SELECT DISTINCT corr, status, history, msisdn, trx FROM b WHERE trx <> '_N')) AS plus_msisdn_trx,
+    (SELECT COUNT(*) FROM (SELECT DISTINCT corr, status, history, msisdn, trx FROM b))                   AS no_service_filter;
