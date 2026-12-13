@@ -1,84 +1,17 @@
-# Second flow -> DuckDB, following the legacy XML rule by rule.
-# Agg: GROUP BY CORRELATION_ID, STATUS, HISTORY; CORR_ID_COUNT = rows per group.
-# Validated: 52,065 rows (expected ~52,000).
+-- 1. Lines DuckDB could not read
+SELECT COUNT(*) AS rows_read
+FROM read_csv('{adoby_path}', all_varchar = TRUE, store_rejects = TRUE);
 
-# Legacy empty test, exactly as in every RuleBlock:
-#   IsEmpty(x) OR x = "" OR x = "null" (ignorecase)   -- no trimming, values are kept as-is
-con.execute("""
-    CREATE OR REPLACE MACRO is_empty(x) AS
-        (x IS NULL OR x = '' OR lower(x) = 'null')
-""")
+SELECT COUNT(*) AS rejected_lines FROM reject_errors;
 
-df = con.query(f"""
-    SELECT
-        'WEB_PURCHASE'                                  AS MONITORING_POINT,   -- change if this flow has its own name
-        TRY_CAST('{run_date_formatted}' AS DATE)        AS RUN_DATE,
-        ANY_VALUE(INPUT_FILENAME)                       AS INPUT_FILENAME,
-        HISTORY,
-        SUBSTR(HISTORY, 1, 8)                           AS START_DATE,
-        SUBSTR(HISTORY, 9, 2)                           AS START_HOUR,
-        HISTORY                                         AS START_TIME,
-        ANY_VALUE(MSISDN)                               AS MSISDN,
-        CORRELATION_ID,
-        ANY_VALUE(CHARGE_AMOUNT)                        AS CHARGE_AMOUNT,
-        ANY_VALUE(TOP_UP_TYPE)                          AS TOP_UP_TYPE,
-        ANY_VALUE(VERSION)                              AS VERSION,
-        ANY_VALUE(TRX_TYPE)                             AS TRX_TYPE,
-        COUNT(*)                                        AS CORR_ID_COUNT,
-        STATUS
-    FROM (
-        SELECT
-            regexp_extract(filename, '[^/]+$')          AS INPUT_FILENAME,
-
-            -- STATUS: empty -> '_N'; contains 'Success' (any case) -> 'Success'; else 'Fail'
-            CASE WHEN is_empty("Action Status (eVar30)")          THEN '_N'
-                 WHEN "Action Status (eVar30)" ILIKE '%Success%'  THEN 'Success'
-                 ELSE 'Fail'
-            END                                         AS STATUS,
-
-            -- service_type: empty -> '_N'
-            CASE WHEN is_empty(service_type) THEN '_N' ELSE service_type END
-                                                        AS TRX_TYPE,
-
-            -- MSISDN: empty -> '_N'
-            CASE WHEN is_empty(msisdn) THEN '_N' ELSE msisdn END
-                                                        AS MSISDN,
-
-            -- Correlation_ID: Correlation ID, else Digital TRX ID, else '_N'
-            -- ('NA' counts as empty, case-sensitive, for both)
-            CASE WHEN NOT (is_empty("Correlation ID (evar207)") OR "Correlation ID (evar207)" = 'NA')
-                     THEN "Correlation ID (evar207)"
-                 WHEN NOT (is_empty("Digital Trx ID (evar84)") OR "Digital Trx ID (evar84)" = 'NA')
-                     THEN "Digital Trx ID (evar84)"
-                 ELSE '_N'
-            END                                         AS CORRELATION_ID,
-
-            -- topup: empty -> '_N'
-            CASE WHEN is_empty("Top Up Type (eVar208)") THEN '_N' ELSE "Top Up Type (eVar208)" END
-                                                        AS TOP_UP_TYPE,
-
-            -- Charge: remove 'EGP' (case-sensitive); empty -> '0'. Kept as text, like the legacy field.
-            CASE WHEN is_empty("Amount (event45)") THEN '0'
-                 ELSE REPLACE("Amount (event45)", 'EGP', '')
-            END                                         AS CHARGE_AMOUNT,
-
-            -- VERSION: empty -> '0.0.0'
-            CASE WHEN is_empty("App Version (eVar25)") THEN '0.0.0' ELSE "App Version (eVar25)" END
-                                                        AS VERSION,
-
-            -- HISTORY: empty -> '19700101000000';
-            -- else remove - space : / . T (uppercase only) and keep the first 14 characters
-            CASE WHEN is_empty("Timestamp (eVar21)") THEN '19700101000000'
-                 ELSE SUBSTR(regexp_replace("Timestamp (eVar21)", '[-:/. T]', '', 'g'), 1, 14)
-            END                                         AS HISTORY
-        FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE, filename = TRUE)
-        WHERE NOT is_empty(service_type)
-    )
-    GROUP BY
-        CORRELATION_ID,
-        STATUS,
-        HISTORY
-""").df()
-
-print(df.isna().sum())   # should be 0 for every column
-print(len(df))           # expected 52,065
+-- 2. Rows that collapse because the time or status is in another column
+SELECT
+    COUNT(*)                                                     AS service_rows,
+    COUNT(*) FILTER (WHERE is_empty("Timestamp (eVar21)"))       AS ts21_empty,
+    COUNT(*) FILTER (WHERE is_empty("Timestamp (eVar21)")
+                       AND NOT is_empty("Timestamp (evar11)"))   AS ts_only_in_evar11,
+    COUNT(*) FILTER (WHERE is_empty("Action Status (eVar30)"))   AS status30_empty,
+    COUNT(*) FILTER (WHERE is_empty("Action Status (eVar30)")
+                       AND NOT is_empty("Action Status (eVar85)")) AS status_only_in_evar85
+FROM read_csv('{adoby_path}', all_varchar = TRUE, store_rejects = TRUE)
+WHERE NOT is_empty(service_type);
