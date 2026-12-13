@@ -1,5 +1,15 @@
-file_lines = sum(1 for _ in open(adoby_path, encoding='utf-8', errors='ignore')) - 1   # minus header
-duck_rows = con.query(f"""
-    SELECT COUNT(*) FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE)
-""").fetchone()[0]
-print(file_lines, duck_rows, file_lines - duck_rows)
+big sheet
+
+current_keys │ plus_msisdn │ plus_trx │ plus_msisdn_trx │ no_service_filter │
+│    int64     │    int64    │  int64   │      int64      │       int64       │
+├──────────────┼─────────────┼──────────┼─────────────────┼───────────────────┤
+│      4769359 │     4922361 │  4769370 │         4922361 │          40959643 │
+
+
+
+small sheet 
+
+current_keys │ plus_msisdn │ plus_trx │ plus_msisdn_trx │ no_service_filter │
+│    int64     │    int64    │  int64   │      int64      │       int64       │
+├──────────────┼─────────────┼──────────┼─────────────────┼───────────────────┤
+│        52065 │       52118 │    52065 │           52118 │            493391 
