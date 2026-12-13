@@ -1,116 +1,33 @@
-# Third flow -> DuckDB, following the legacy XML rule by rule.
-# Same structure as flow2_query.py. Rename the raw column names to this flow's file.
-#
-# Differences from flow 2:
-#   - STATUS: 'Fail' becomes 'Success' when Error Code contains 'Success'
-#   - Correlation ID: no Digital TRX fallback and no 'NA' check
-#   - Charge: rounded to 2 decimals (DoubleRound)
-#   - Empty timestamp: HISTORY rebuilt from "Day & Hour" (hour precision), not 1970
-#   - MONITORING_POINT: constant
-
-con.execute("""
-    CREATE OR REPLACE MACRO is_empty(x) AS
-        (x IS NULL OR x = '' OR lower(x) = 'null')
-""")
-
-df = con.query(f"""
-    SELECT
-        'WEB_PURCHASE'                                  AS MONITORING_POINT,   -- constant: set this flow's value
-        TRY_CAST('{run_date_formatted}' AS DATE)        AS RUN_DATE,
-        ANY_VALUE(INPUT_FILENAME)                       AS INPUT_FILENAME,
-        HISTORY,
-        SUBSTR(HISTORY, 1, 8)                           AS START_DATE,
-        SUBSTR(HISTORY, 9, 2)                           AS START_HOUR,
-        HISTORY                                         AS START_TIME,
-        ANY_VALUE(MSISDN)                               AS MSISDN,
-        CORRELATION_ID,
-        ANY_VALUE(CHARGE_AMOUNT)                        AS CHARGE_AMOUNT,
-        ANY_VALUE(TOP_UP_TYPE)                          AS TOP_UP_TYPE,
-        ANY_VALUE(VERSION)                              AS VERSION,
-        ANY_VALUE(TRX_TYPE)                             AS TRX_TYPE,
-        COUNT(*)                                        AS CORR_ID_COUNT,
-        STATUS
-    FROM (
-        SELECT
-            INPUT_FILENAME,
-
-            -- STATUS step 1: empty -> '_N'; contains 'Success' -> 'Success'; else 'Fail'
-            -- STATUS step 2: 'Fail' + Error Code contains 'Success' -> 'Success'
-            CASE WHEN is_empty(rdr_Status)                                THEN '_N'
-                 WHEN rdr_Status ILIKE '%Success%'                        THEN 'Success'
-                 WHEN COALESCE(rdr_Error_Code, '') ILIKE '%Success%'      THEN 'Success'
-                 ELSE 'Fail'
-            END                                         AS STATUS,
-
-            CASE WHEN is_empty(rdr_service_type)   THEN '_N' ELSE rdr_service_type   END AS TRX_TYPE,
-            CASE WHEN is_empty(rdr_MSISDN)         THEN '_N' ELSE rdr_MSISDN         END AS MSISDN,
-            CASE WHEN is_empty(rdr_Correlation_ID) THEN '_N' ELSE rdr_Correlation_ID END AS CORRELATION_ID,
-            CASE WHEN is_empty(rdr_topup)          THEN '_N' ELSE rdr_topup          END AS TOP_UP_TYPE,
-            CASE WHEN is_empty(rdr_version)        THEN '0.0.0' ELSE rdr_version     END AS VERSION,
-
-            -- Charge: remove 'EGP'; empty -> 0; then round to 2 decimals
-            ROUND(TRY_CAST(TRIM(CASE WHEN is_empty(rdr_Charge) THEN '0'
-                                     ELSE REPLACE(rdr_Charge, 'EGP', '') END) AS DOUBLE), 2)
-                                                        AS CHARGE_AMOUNT,
-
-            -- HISTORY: timestamp -> remove - space : / . T, keep 14 chars;
-            -- empty timestamp -> yyyy + MM + dd + HH + '0000' from "Day & Hour"
-            CASE WHEN is_empty(rdr_TIME_STAMP)
-                     THEN REPLACE(rdr_hist_yr, ' ', '') || month || day || hour || '0000'
-                 ELSE SUBSTR(regexp_replace(rdr_TIME_STAMP, '[-:/. T]', '', 'g'), 1, 14)
-            END                                         AS HISTORY
-        FROM (
-            SELECT
-                regexp_extract(filename, '[^/]+$')      AS INPUT_FILENAME,
-
-                -- raw column -> legacy rdr_ field (edit names for this file)
-                "Action Status (eVar30)"                AS rdr_Status,
-                "Error Code (eVarXX)"                   AS rdr_Error_Code,
-                service_type                            AS rdr_service_type,
-                msisdn                                  AS rdr_MSISDN,
-                "Correlation ID (eVar140)"              AS rdr_Correlation_ID,
-                "Top Up Type (eVar208)"                 AS rdr_topup,
-                "Amount (event45)"                      AS rdr_Charge,
-                "App Version (eVar25)"                  AS rdr_version,
-                "Timestamp (eVar21)"                    AS rdr_TIME_STAMP,
-
-                -- "Day & Hour" (e.g. 'November 22, 2026, Hour 17') split for the fallback
-                split_part("Day & Hour", ',', 2)        AS rdr_hist_yr,
-
+SELECT
+                'AVA_PURCHASE' AS MONITORING_POINT,
+                TRY_CAST("Day & Hour" AS VARCHAR)                     AS DAY_HOUR,
+                regexp_extract(
+                filename,
+                '[^/]+$'
+                ) AS INPUT_FILENAME,
+                TRY_CAST("Timestamp (eVar21)" AS VARCHAR)             AS TRANSACTION_TIMESTAMP,
+                '20' || TRY_CAST(msisdn AS VARCHAR)                   AS MSISDN,
+                TRY_CAST("Correlation ID (evar140)" AS VARCHAR)       AS CORRELATION_ID,
+                TRY_CAST("Digital Trx ID (eVar24)" AS VARCHAR)        AS DIGITAL_TRX_ID,
+                TRY_CAST("App Version (eVar25)" AS VARCHAR)           AS VERSION,
                 CASE
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Jan%' THEN '01'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Feb%' THEN '02'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Mar%' THEN '03'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Apr%' THEN '04'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%May%' THEN '05'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Jun%' THEN '06'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Jul%' THEN '07'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Aug%' THEN '08'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Sep%' THEN '09'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Oct%' THEN '10'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Nov%' THEN '11'
-                    WHEN split_part("Day & Hour", ',', 1) ILIKE '%Dec%' THEN '12'
-                    ELSE '01'                                               -- legacy default
-                END                                     AS month,
-
-                -- day number at the end of 'November 22'; legacy default '01'
-                CASE WHEN regexp_extract(split_part("Day & Hour", ',', 1), '\\s(\\d{{1,2}})\\s*"?\\s*$', 1) = '' THEN '01'
-                     ELSE lpad(regexp_extract(split_part("Day & Hour", ',', 1), '\\s(\\d{{1,2}})\\s*"?\\s*$', 1), 2, '0')
-                END                                     AS day,
-
-                -- hour number in ' Hour 17'; legacy default '01' (not '00')
-                CASE WHEN regexp_extract(split_part("Day & Hour", ',', 3), '(\\d{{1,2}})\\s*"?\\s*$', 1) = '' THEN '01'
-                     ELSE lpad(regexp_extract(split_part("Day & Hour", ',', 3), '(\\d{{1,2}})\\s*"?\\s*$', 1), 2, '0')
-                END                                     AS hour
-            FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE, filename = TRUE)
-        )
-    )
-    WHERE TRX_TYPE <> '_N'      -- same filter as flow 2 (not in this XML); remove if this flow isn't filtered
-    GROUP BY
-        CORRELATION_ID,
-        STATUS,
-        HISTORY
-""").df()
-
-print(df.isna().sum())   # should be 0 for every column
-print(len(df))
+                    WHEN "Action Status (eVar30)" IS NULL
+                    OR TRIM(TRY_CAST("Action Status (eVar30)" AS VARCHAR)) = ''
+                    OR LOWER(TRIM(TRY_CAST("Action Status (eVar30)" AS VARCHAR))) = 'null'
+                    THEN '_N'
+                    WHEN TRY_CAST("Action Status (eVar30)" AS VARCHAR) ILIKE '%Success%'
+                    OR COALESCE(ERROR_CODE, '') ILIKE '%Success%'  
+                    THEN 'Success'
+                    ELSE 'Fail'
+                END AS STATUS,
+                TRY_CAST("Error Code (prop16)" AS VARCHAR) AS ERROR_CODE,
+                TRY_CAST("Operating System Types" AS VARCHAR) AS TOP_UP_TYPE,
+                TRY_CAST("service_type" AS VARCHAR) AS TRX_TYPE,
+                TRY_CAST("Amount (event45)" AS VARCHAR) AS CHARGE_AMOUNT,
+                COUNT(*) AS CORR_ID_COUNT
+            FROM read_csv_auto('{adoby_path}', ignore_errors=TRUE, all_varchar=TRUE)
+            WHERE TRX_TYPE <> NULL AND  CAST(TRANSACTION_TIMESTAMP AS DATE) = TRY_CAST('{run_date_formatted}' AS DATE)
+            GROUP BY 
+            CORRELATION_ID,
+            STATUS,
+            TRANSACTION_TIMESTAMP
