@@ -1,4 +1,12 @@
-service_rows │ no_corr_id │ filled_from_digital_trx │ still_N │ groups_corr_status │
-│    int64     │   int64    │          int64          │  int64  │       int64        │
-├──────────────┼────────────┼─────────────────────────┼─────────┼────────────────────┤
-│        53763 │       6655 │                       0 │    6655 │              46831 
+-- 1. Candidate ID columns in this file
+SELECT column_name
+FROM (DESCRIBE SELECT * FROM read_csv_auto('{adoby_path}', all_varchar = TRUE))
+WHERE column_name ILIKE '%trx%' OR column_name ILIKE '%digital%'
+   OR column_name ILIKE '%order%' OR column_name ILIKE '%id%';
+
+-- 2. What the Digital TRX column actually holds on the 6,655 rows
+SELECT "Digital Trx ID (evar84)" AS value, COUNT(*) AS n
+FROM read_csv_auto('{adoby_path}', ignore_errors = TRUE, all_varchar = TRUE)
+WHERE NOT is_empty(service_type)
+  AND (is_empty("Correlation ID (evar207)") OR "Correlation ID (evar207)" = 'NA')
+GROUP BY 1 ORDER BY 2 DESC LIMIT 10;
