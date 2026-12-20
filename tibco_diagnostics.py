@@ -1,13 +1,2 @@
-# Which actions/channels the IDs belong to (look for ones legacy would exclude)
-print(con.execute(f"""
-    SELECT ACTION, CHANNEL_ID, COUNT(DISTINCT CORRELATION_ID) AS ids, COUNT(*) AS rows
-    FROM ({tibco_rows}) GROUP BY ALL ORDER BY ids DESC LIMIT 30
-""").fetchall())
-
-# Which action pairs share one correlation ID (the 245K split IDs)
-print(con.execute(f"""
-    SELECT actions, COUNT(*) AS ids FROM (
-        SELECT CORRELATION_ID, string_agg(DISTINCT ACTION, ' + ' ORDER BY ACTION) AS actions
-        FROM ({tibco_rows}) GROUP BY 1 HAVING COUNT(DISTINCT ACTION) > 1)
-    GROUP BY 1 ORDER BY ids DESC LIMIT 20
-""").fetchall())
+[('insert', 'Internet', 1102917, 1103021), (None, 'PromoEngine', 307687, 376723), ('Insert', 'PromoEngine', 285674, 285705), (None, 'Internet', 283478, 283499), ('delete', 'Internet', 255271, 255289), (None, 'TIBCO', 234069, 282947), ('Insert', 'MobileApp', 233162, 233199), ('add', 'Internet', 100040, 100050), ('repurchase', 'Internet', 92517, 92527), ('migrate', 'Internet', 42341, 42349), ('insert', 'MobileApp', 27757, 27758), ('ConsumerType', 'Internet', 13377, 13378), (None, 'USSD', 12834, 12834), ('REPURCHASE', 'MobileApp', 9058, 9059), ('0', 'Internet', 4956, 4956), ('repurchase', 'IVR', 4384, 4384), ('0', 'IVR', 3492, 3492), (None, 'IVR', 2638, 2638), (None, 'SalesPortal', 2255, 2255), (None, 'POS', 2222, 2222), ('Retention With Offer', 'Internet', 2153, 2153), ('Insert', 'IVR', 910, 910), (None, 'Mediation', 617, 617), ('Business Flex', 'Internet', 263, 263), ('1197', 'TIBCO', 260, 260), ('add', 'IVR', 255, 255), ('Insert', 'TOBI', 254, 254), ('1144', 'TIBCO', 236, 236), ('1163', 'TIBCO', 187, 187), ('Delete', 'MobileApp', 186, 186)]
+[('Insert + repurchase', 96132), ('Insert + add', 75489), ('Insert + migrate', 35869), ('Insert + insert', 23173), ('REPURCHASE + migrate', 4791), ('REPURCHASE + add', 4221), ('Delete + delete', 185), ('Insert + suspend', 2), ('REPURCHASE + insert', 2)]
