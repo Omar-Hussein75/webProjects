@@ -217,7 +217,8 @@ def main():
         ("contains \';\' (split into PAYMOB_ID)", 'CONTAINS("correlationId", \';\')'),
         ("leading/trailing whitespace", '"correlationId" <> TRIM("correlationId")'),
     ]:
-        print(f"  {label:<40}: {scalar(con, f'SELECT COUNT(*) FROM raw WHERE {cond}'):>12,}")
+        n = scalar(con, "SELECT COUNT(*) FROM raw WHERE " + cond)
+        print(f"  {label:<40}: {n:>12,}")
     collapse = scalar(con, """
         SELECT COUNT(DISTINCT CORRELATION_ID) - COUNT(DISTINCT LOWER(TRIM(CORRELATION_ID)))
         FROM new_out""")
@@ -244,10 +245,12 @@ def main():
 
     # ------------------------------------------------------------------
     section("6. ERROR / message column")
-    print("Distinct messages:", f"{scalar(con, 'SELECT COUNT(DISTINCT ERROR) FROM new_out'):,}")
+    n_msgs = scalar(con, "SELECT COUNT(DISTINCT ERROR) FROM new_out")
+    print(f"Distinct messages: {n_msgs:,}")
     print("Messages that differ only after the first 100 chars (e.g. embedded ids/timestamps):")
-    print("  IDs affected:", f"""{scalar(con, '''SELECT COUNT(*) FROM (SELECT CORRELATION_ID FROM new_out
-          GROUP BY 1 HAVING COUNT(DISTINCT ERROR) > 1 AND COUNT(DISTINCT LEFT(ERROR, 100)) = 1)'''):,}""")
+    n_tail = scalar(con, """SELECT COUNT(*) FROM (SELECT CORRELATION_ID FROM new_out
+          GROUP BY 1 HAVING COUNT(DISTINCT ERROR) > 1 AND COUNT(DISTINCT LEFT(ERROR, 100)) = 1)""")
+    print(f"  IDs affected: {n_tail:,}")
     table(con, "SELECT LEFT(ERROR, 120) AS error_prefix, COUNT(*) n FROM new_out GROUP BY 1 ORDER BY n DESC",
           limit=15)
 
@@ -286,12 +289,18 @@ def main():
         con.execute(f"CREATE OR REPLACE TABLE legacy AS SELECT * FROM {reader}('{lp}', all_varchar = TRUE)"
                     if reader == "read_csv_auto" else
                     f"CREATE OR REPLACE TABLE legacy AS SELECT * FROM {reader}('{lp}')")
-        print(f"Legacy rows                 : {scalar(con, 'SELECT COUNT(*) FROM legacy'):,}")
-        print(f"Legacy distinct IDs         : {scalar(con, 'SELECT COUNT(DISTINCT CORRELATION_ID) FROM legacy'):,}")
-        print(f"IDs only in new             : {scalar(con, '''SELECT COUNT(*) FROM (SELECT DISTINCT CORRELATION_ID FROM new_out
-                                                EXCEPT SELECT DISTINCT CAST(CORRELATION_ID AS VARCHAR) FROM legacy)'''):,}")
-        print(f"IDs only in legacy          : {scalar(con, '''SELECT COUNT(*) FROM (SELECT DISTINCT CAST(CORRELATION_ID AS VARCHAR) FROM legacy
-                                                EXCEPT SELECT DISTINCT CORRELATION_ID FROM new_out)'''):,}")
+        leg_rows = scalar(con, "SELECT COUNT(*) FROM legacy")
+        leg_ids = scalar(con, "SELECT COUNT(DISTINCT CORRELATION_ID) FROM legacy")
+        only_new_n = scalar(con, """SELECT COUNT(*) FROM (
+            SELECT DISTINCT CORRELATION_ID FROM new_out
+            EXCEPT SELECT DISTINCT CAST(CORRELATION_ID AS VARCHAR) FROM legacy)""")
+        only_leg_n = scalar(con, """SELECT COUNT(*) FROM (
+            SELECT DISTINCT CAST(CORRELATION_ID AS VARCHAR) FROM legacy
+            EXCEPT SELECT DISTINCT CORRELATION_ID FROM new_out)""")
+        print(f"Legacy rows                 : {leg_rows:,}")
+        print(f"Legacy distinct IDs         : {leg_ids:,}")
+        print(f"IDs only in new             : {only_new_n:,}")
+        print(f"IDs only in legacy          : {only_leg_n:,}")
         print("Rows per ID, new vs legacy (IDs in both):")
         table(con, """
             SELECT n.c AS new_rows_per_id, l.c AS legacy_rows_per_id, COUNT(*) AS ids
