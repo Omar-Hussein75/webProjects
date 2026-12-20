@@ -1,16 +1,13 @@
-== TIBC ROW COUTS ==
-raw CSV rows                  : 3,144,522
-GROUP BY ALL rows             : 3,032,433
-distinct CORRELATION_D (df)  : 2,780,945
-extra rows from GROUP BY ALL  : 251,488 from 250,899 split IDs
-most split D                 : 001ec6f20ae65c3440db0b7a258cff0b (4 rows)
+# Which actions/channels the IDs belong to (look for ones legacy would exclude)
+print(con.execute(f"""
+    SELECT ACTION, CHANNEL_ID, COUNT(DISTINCT CORRELATION_ID) AS ids, COUNT(*) AS rows
+    FROM ({tibco_rows}) GROUP BY ALL ORDER BY ids DESC LIMIT 30
+""").fetchall())
 
-column that varies within one ID -> IDs affected / extra rows (overlapping):
-  STATUS             5,492          5,849
-  M             2,271          2,627
-  TIMESTAMP              3              5
-  ACTION           245,183        245,420
-  CHANNEL_ID       243,459        243,696
-  CHARGE                 0              0
-  PAYMOB              0              0
-  ERROR             44,070         44,070
+# Which action pairs share one correlation ID (the 245K split IDs)
+print(con.execute(f"""
+    SELECT actions, COUNT(*) AS ids FROM (
+        SELECT CORRELATION_ID, string_agg(DISTINCT ACTION, ' + ' ORDER BY ACTION) AS actions
+        FROM ({tibco_rows}) GROUP BY 1 HAVING COUNT(DISTINCT ACTION) > 1)
+    GROUP BY 1 ORDER BY ids DESC LIMIT 20
+""").fetchall())
