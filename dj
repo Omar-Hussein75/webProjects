@@ -1,8 +1,53 @@
-SELECT 'SELECT * FROM MY_TABLE WHERE ' ||
-       LISTAGG(
-         CASE WHEN data_type IN ('VARCHAR2','CHAR','NVARCHAR2','NCHAR')
-              THEN '"'||column_name||'" IS NULL OR TRIM("'||column_name||'") = ''(_N)'''
-              ELSE '"'||column_name||'" IS NULL'
-         END, ' OR ') WITHIN GROUP (ORDER BY column_id) AS generated_sql
-FROM user_tab_columns
-WHERE table_name = 'MY_TABLE';
+SELECT DISTINCT
+        'TIBCO' AS MONITORING_POINT,
+        TRY_CAST('{run_date_formatted}' AS DATE) AS RUN_DATE,
+
+        CASE
+            WHEN CONTAINS(TRY_CAST("correlationId" AS VARCHAR), ';')
+            THEN SPLIT_PART(TRY_CAST("correlationId" AS VARCHAR), ';', 1)
+            ELSE TRY_CAST("correlationId" AS VARCHAR)
+        END AS CORRELATION_ID,
+
+        CASE
+            WHEN TRY_CAST("request_status_code" AS VARCHAR) = '0' 
+            THEN 'SUCCESS'
+            ELSE 'FAIL'
+        END AS STATUS,
+
+        CASE 
+            WHEN TRY_CAST("msisdn" AS VARCHAR) ILIKE '20%' 
+                THEN TRY_CAST("msisdn" AS VARCHAR)
+            WHEN TRY_CAST("msisdn" AS VARCHAR) ILIKE '1%' 
+                THEN '20' || TRY_CAST("msisdn" AS VARCHAR)
+            ELSE '2' || TRY_CAST("msisdn" AS VARCHAR)
+        END AS MSISDN, 
+
+        TRY_CAST("timepstamp" AS DATE) AS TIMESTAMP,
+        TRY_CAST("action" AS VARCHAR) AS ACTION,
+        TRY_CAST("channelId" AS VARCHAR) AS CHANNEL_ID,
+        CASE
+            WHEN "fees" IS NULL
+                OR TRY_CAST("fees" AS VARCHAR) = ''
+                OR LOWER(TRY_CAST("fees" AS VARCHAR)) = 'null'
+            THEN '0'
+            ELSE REPLACE(
+                    REPLACE(TRY_CAST("fees" AS VARCHAR), 'EGP', ''),
+                    ' ',
+                    ''
+                )
+        END AS CHARGE,
+
+        CASE
+            WHEN CONTAINS(TRY_CAST("correlationId" AS VARCHAR), ';')
+            THEN SPLIT_PART(TRY_CAST("correlationId" AS VARCHAR), ';', 2)
+            ELSE NULL
+        END AS PAYMOB_ID,
+        SUBSTR(TRY_CAST("message" AS VARCHAR), 1, 700) AS ERROR,
+        COUNT(*) AS CORR_ID_COUNT
+    FROM read_csv_auto(
+        '{tibco_path}',
+        ignore_errors = TRUE,
+        all_varchar = TRUE,
+        filename = TRUE
+    )
+    GROUP BY ALL
