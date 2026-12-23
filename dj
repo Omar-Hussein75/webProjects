@@ -1,5 +1,5 @@
-SELECT PARAMETER_NAME, SERVICE_STATUS, PARAMETER_DATE, PRICE, SERVICE_CODE, SERVICE_NAME
-FROM bscs_view
-WHERE SID = '1011344/31'
-  AND RUN_DATE = DATE '2026-12-11'
-  AND PARAMETER_NAME IN ('Component', 'Rateplan_Name');
+PARAMETER_NAME │ SERVICE_STATUS │ PARAMETER_DATE │   PRICE   │ SERVICE_CODE │ SERVICE_NAME │
+│    varchar     │    varchar     │    varchar     │  varchar  │   varchar    │   varchar    │
+├────────────────┼────────────────┼────────────────┼───────────┼──────────────┼──────────────┤
+│ Component      │ A              │ 09-AUG-26      │ 158333.33 │ 1856         │ Internet 1   │
+│ Component      │ A              │ 14-JUN-17      │ 110700    │ 1828         │ Internet 3 
