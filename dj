@@ -1,5 +1,425 @@
-PARAMETER_NAME │ SERVICE_STATUS │ PARAMETER_DATE │   PRICE   │ SERVICE_CODE │ SERVICE_NAME │
-│    varchar     │    varchar     │    varchar     │  varchar  │   varchar    │   varchar    │
-├────────────────┼────────────────┼────────────────┼───────────┼──────────────┼──────────────┤
-│ Component      │ A              │ 09-AUG-26      │ 158333.33 │ 1856         │ Internet 1   │
-│ Component      │ A              │ 14-JUN-17      │ 110700    │ 1828         │ Internet 3 
+import os
+import sys
+import glob
+import argparse
+import logging
+
+PROJECT_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..")
+)
+sys.path.insert(0, PROJECT_ROOT)
+
+import duckdb
+import pandas as pd
+from config.duckdb_connection import duckdb_connection
+from datetime import datetime
+
+
+# ---------------- LOGGING SETUP ---------------- #
+LOG_FILE = "/RAIDdata/PI/SDSL/NEW_SDSL/log/sdsl_reconciliation.log"
+os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
+
+logger = logging.getLogger("sdsl_reconciliation")
+logger.setLevel(logging.INFO)
+
+_formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
+
+_console_handler = logging.StreamHandler(sys.stdout)
+_console_handler.setFormatter(_formatter)
+logger.addHandler(_console_handler)
+
+_file_handler = logging.FileHandler(LOG_FILE)
+_file_handler.setFormatter(_formatter)
+logger.addHandler(_file_handler)
+
+
+# Matches the final SELECT list in run_reconciliation_for_date() - used to
+# write a correctly-shaped empty result when there's no data to reconcile
+# yet, instead of writing a headerless (or missing) file.
+RESULT_COLUMNS = [
+    "RUN_DATE", "SID", "SRVSTATUS", "INTERVAL_DAYS", "ACTIVE_DAYS",
+    "PRICE_XML", "PRICE_CURRCODE", "SRVCHARGEAMOUNT", "PRICE_BSCS_in_Currency",
+]
+
+
+def run_reconciliation_for_date(con, run_date: str) -> pd.DataFrame:
+    """Runs the full reconciliation query for a single run_date and returns
+    the result as a DataFrame. Views are rebuilt each call since the BSCS
+    view's RUN_DATE is now extracted per-row from each source file's own
+    filename (not a single constant), matching the original Oracle table's
+    real per-row RUN_DATE column."""
+    month_year = datetime.strptime(run_date, "%Y%m%d").strftime("%b_%Y").upper()  # e.g. "AUG_2026"
+    run_month = run_date[:6]  # e.g. "202608"
+
+    # Daily snapshot files only - [0-9]* excludes the consolidated
+    # MAY_TO_SEP2 file, which has a different delimiter and structure and
+    # gets read separately below.
+    daily_billing_path = "/RAIDdata/PI/SDSL/BSCS_SDSL/raw/SDSL_BSCS_PROFILES_[0-9]*.csv.gz"
+    consolidated_billing_path = "/RAIDdata/PI/SDSL/BSCS_SDSL/raw/SDSL_BSCS_PROFILES_MAY_TO_SEP2.csv.gz"
+    xml_path = f"/RAIDdata/PI/SDSL/NEW_SDSL/in_combined/BC*_{month_year}__SUM*.csv"
+
+    # Check both glob patterns actually match something before touching
+    # DuckDB - a missing month's data is expected/benign (e.g. this month's
+    # XML hasn't been fetched/combined yet), not a bug, so it should surface
+    # as a clear, specific message rather than a raw DuckDB IOException
+    # buried inside CREATE VIEW.
+    if not glob.glob(xml_path):
+        raise FileNotFoundError(f"No XML files found matching pattern: {xml_path}")
+    if not glob.glob(daily_billing_path):
+        raise FileNotFoundError(f"No BSCS files found matching pattern: {daily_billing_path}")
+
+    con.execute(f"""
+            CREATE OR REPLACE VIEW bscs_view AS
+         
+            SELECT 
+                strptime(regexp_extract(filename, 'SDSL_BSCS_PROFILES_([0-9]{{8}})', 1), '%Y%m%d')::DATE AS RUN_DATE,
+                TRY_CAST(SID AS VARCHAR) AS SID,
+                TRY_CAST(BILLCYCLE AS VARCHAR) AS BILLCYCLE,
+                TRY_CAST(RATEPLAN_FLAG AS VARCHAR) AS RATEPLAN_FLAG,
+                TRY_CAST(CH_STATUS AS VARCHAR) AS CH_STATUS,
+                TRY_CAST(CCNAME AS VARCHAR) AS CCNAME,
+                TRY_CAST(CUSTCODE AS VARCHAR) AS CUSTCODE,
+                TRY_CAST(SERVICE_CODE AS VARCHAR) AS SERVICE_CODE,
+                TRY_CAST(SERVICE_STATUS AS VARCHAR) AS SERVICE_STATUS,
+                TRY_CAST(PARAMETER_DATE AS VARCHAR) AS PARAMETER_DATE,
+                TRY_CAST(INTERVAL AS VARCHAR) AS INTERVAL,
+                TRY_CAST(PARAMETER_NAME AS VARCHAR) AS PARAMETER_NAME,
+                TRY_CAST(DESCRIPTION AS VARCHAR) AS DESCRIPTION,
+                TRY_CAST(VALUE AS VARCHAR) AS VALUE,
+                TRY_CAST(SERVICE_NAME AS VARCHAR) AS SERVICE_NAME,
+                TRY_CAST(PRICE AS VARCHAR) AS PRICE
+            FROM read_csv_auto('{daily_billing_path}', ignore_errors=True, delim='|', filename=true)
+
+            UNION ALL BY NAME
+
+          
+            SELECT
+                TRY_CAST(RUN_DATE AS DATE) AS RUN_DATE,
+                TRY_CAST(SID AS VARCHAR) AS SID,
+                TRY_CAST(BILLCYCLE AS VARCHAR) AS BILLCYCLE,
+                TRY_CAST(RATEPLAN_FLAG AS VARCHAR) AS RATEPLAN_FLAG,
+                TRY_CAST(CH_STATUS AS VARCHAR) AS CH_STATUS,
+                TRY_CAST(CCNAME AS VARCHAR) AS CCNAME,
+                TRY_CAST(CUSTCODE AS VARCHAR) AS CUSTCODE,
+                TRY_CAST(SERVICE_CODE AS VARCHAR) AS SERVICE_CODE,
+                TRY_CAST(SERVICE_STATUS AS VARCHAR) AS SERVICE_STATUS,
+                TRY_CAST(PARAMETER_DATE AS VARCHAR) AS PARAMETER_DATE,
+                TRY_CAST(INTERVAL AS VARCHAR) AS INTERVAL,
+                TRY_CAST(PARAMETER_NAME AS VARCHAR) AS PARAMETER_NAME,
+                TRY_CAST(DESCRIPTION AS VARCHAR) AS DESCRIPTION,
+                TRY_CAST(VALUE AS VARCHAR) AS VALUE,
+                TRY_CAST(SERVICE_NAME AS VARCHAR) AS SERVICE_NAME,
+                TRY_CAST(PRICE AS VARCHAR) AS PRICE
+            FROM read_csv_auto('{consolidated_billing_path}', ignore_errors=True)
+            """)
+
+    con.execute(f"""
+                CREATE OR REPLACE VIEW xml_view AS
+                SELECT 
+                TRY_CAST(RUN_DATE AS DATE) AS RUN_DATE,
+                TRY_CAST(Contract_ID AS VARCHAR) AS Contract_ID,
+                TRY_CAST(SID AS VARCHAR) AS SID,
+                TRY_CAST(BillSeqNo AS VARCHAR) AS BillSeqNo,
+                TRY_CAST(NumDays AS BIGINT) AS NumDays,
+                TRY_CAST(COID AS VARCHAR) AS COID,
+                TRY_CAST(CUID AS VARCHAR) AS CUID,
+                TRY_CAST(TM AS VARCHAR) AS TM,
+                TRY_CAST(SN AS VARCHAR) AS SN,
+                TRY_CAST(Price AS DOUBLE) AS Price,
+                TRY_CAST(Price_CurrCode AS VARCHAR) AS Price_CurrCode,
+                TRY_CAST(SrvStatus AS VARCHAR) AS SrvStatus,
+                TRY_CAST(SrvChargeId AS VARCHAR) AS SrvChargeId,
+                TRY_CAST(SrvChargeAmount AS DOUBLE) AS SrvChargeAmount,
+                TRY_CAST(SrvChargeCurrCode AS VARCHAR) AS SrvChargeCurrCode,
+                TRY_CAST(SrvStart AS DATE) AS SrvStart,
+                TRY_CAST(SrvEnd AS DATE) AS SrvEnd,
+                TRY_CAST(BC_Code AS VARCHAR) AS BC_Code
+                FROM read_csv_auto('{xml_path}', ignore_errors=True)
+            """)
+
+    query = con.query(f"""
+    WITH XML AS (
+        SELECT
+            RUN_DATE,
+            SUBSTR(SID, 3) AS SID,
+            NUMDAYS,
+            PRICE,
+            PRICE_CURRCODE,
+            SRVCHARGEAMOUNT,
+            SRVSTATUS,
+            SRVSTART
+        FROM xml_view
+        WHERE SRVSTATUS = 'a'
+          AND strftime(RUN_DATE, '%Y%m') = '{run_month}'
+          AND NUMDAYS IS NOT NULL
+    ),
+
+    XML_AGG AS (
+        SELECT
+            SID,
+            SUM(NUMDAYS)         AS TOTAL_NUMDAYS,
+            MAX(PRICE)           AS TOTAL_PRICE,
+            SUM(SRVCHARGEAMOUNT) AS TOTAL_SRVCHARGE,
+            MIN(RUN_DATE)        AS RUN_DATE,
+            MIN(PRICE_CURRCODE)  AS PRICE_CURRCODE,
+            MIN(SRVSTATUS)       AS SRVSTATUS,
+            MAX(NUMDAYS)         AS maxdays
+        FROM XML
+        GROUP BY SID
+    ),
+
+   
+    bscs_source AS (
+        SELECT
+            RUN_DATE,
+            SID,
+            BILLCYCLE,
+            RATEPLAN_FLAG,
+            CH_STATUS,
+            CCNAME,
+            CUSTCODE,
+            SERVICE_CODE,
+            SERVICE_STATUS,
+            PARAMETER_DATE,
+            "INTERVAL"      AS INTERVAL_MONTHS,   -- reserved word, must stay quoted
+            SERVICE_NAME,
+            PRICE,
+            PARAMETER_NAME,
+            CASE BILLCYCLE
+                WHEN '01' THEN '01' WHEN '02' THEN '16' WHEN '04' THEN '04'
+                WHEN '07' THEN '07' WHEN '09' THEN '20' WHEN '11' THEN '11'
+                WHEN '25' THEN '25' ELSE '01'
+            END AS billcycle_day
+        FROM bscs_view
+        WHERE PARAMETER_NAME IN ('Component', 'Rateplan_Name')
+          AND regexp_matches(PRICE, '^\d+(\.\d+)?$')
+          AND BILLCYCLE IN ('01', '02', '04', '07', '09', '11', '25')
+          AND PRICE <> '0'
+    ),
+
+    bscs_dated AS (
+        SELECT
+            *,
+            strptime(strftime(RUN_DATE, '%Y-%m') || '-' || lpad(billcycle_day, 2, '0'),
+                     '%Y-%m-%d')::DATE                                        AS end_BILLCYCLE,
+            strptime(PARAMETER_DATE, '%d-%b-%y')::DATE                        AS PARAMETER_DATE_D
+        FROM bscs_source
+    ),
+
+    bscs_this_month AS (
+        SELECT * FROM bscs_dated WHERE strftime(RUN_DATE, '%Y%m') = '{run_month}'
+    ),
+
+ 
+    bscs_filtered AS (
+        SELECT DISTINCT
+            RUN_DATE, SID, BILLCYCLE, RATEPLAN_FLAG, CH_STATUS, CCNAME, CUSTCODE,
+            SERVICE_CODE, SERVICE_STATUS, PARAMETER_DATE, INTERVAL_MONTHS,
+            SERVICE_NAME, PRICE, PARAMETER_NAME, billcycle_day,
+            end_BILLCYCLE, PARAMETER_DATE_D
+        FROM bscs_this_month
+        WHERE RUN_DATE = end_BILLCYCLE
+          AND NOT (
+              SERVICE_STATUS = 'D'
+              AND EXISTS (
+                  SELECT 1 FROM bscs_this_month x
+                  WHERE x.SID = bscs_this_month.SID
+                    AND x.RUN_DATE = bscs_this_month.RUN_DATE
+                    AND x.PARAMETER_NAME = bscs_this_month.PARAMETER_NAME
+                    AND x.PRICE <> '0'
+                    AND x.SERVICE_STATUS IN ('A', 'S')
+              )
+          )
+    ),
+
+    bscs_windowed AS (
+        SELECT
+            *,
+            (end_BILLCYCLE - (CAST(INTERVAL_MONTHS AS INTEGER) * INTERVAL '1 month'))::DATE AS start_BILLCYCLE,
+            SUM(TRY_CAST(PRICE AS DOUBLE)) OVER (PARTITION BY SID) AS SUM_price,
+            COUNT(*)                        OVER (PARTITION BY SID) AS count_sid
+        FROM bscs_filtered
+    ),
+
+    q1 AS (
+        SELECT * FROM bscs_windowed
+    ),
+
+    -- second-most-recent price for the same SID in the prior ~92 days -
+    -- reads from bscs_dated (ALL months), not bscs_this_month, since a
+    -- price change could have happened in a prior month, same as the
+    -- original Oracle query's q2 subquery has no month restriction.
+    q1_q2 AS (
+        SELECT
+            q1.*,
+            q2.PARAMETER_DATE AS q2_PARAMETER_DATE,
+            q2.PRICE          AS q2_PRICE
+        FROM q1
+        LEFT JOIN LATERAL (
+            SELECT PARAMETER_DATE, PRICE
+            FROM (
+                SELECT
+                    PARAMETER_DATE,
+                    PRICE,
+                    RANK() OVER (ORDER BY RUN_DATE DESC) AS rnk
+                FROM bscs_dated rtbs
+                WHERE rtbs.SID = q1.SID
+                  AND rtbs.RUN_DATE BETWEEN q1.PARAMETER_DATE_D - 92 AND q1.PARAMETER_DATE_D
+            )
+            WHERE rnk = 2
+        ) q2 ON TRUE
+    ),
+
+    q1_q2_xa AS (
+        SELECT
+            q1_q2.*,
+            xa.TOTAL_NUMDAYS AS xa_TOTAL_NUMDAYS,
+            xa.maxdays       AS xa_maxdays
+        FROM q1_q2
+        LEFT JOIN XML_AGG xa ON q1_q2.SID = xa.SID
+    ),
+
+    priced AS (
+        SELECT
+            *,
+            strptime(q2_PARAMETER_DATE, '%d-%b-%y')::DATE AS q2_PARAMETER_DATE_D,
+            CASE
+                WHEN start_BILLCYCLE - 1 <= PARAMETER_DATE_D
+                     AND q2_PARAMETER_DATE IS NOT NULL
+                     AND xa_TOTAL_NUMDAYS > xa_maxdays
+                     AND (end_BILLCYCLE - start_BILLCYCLE) > xa_TOTAL_NUMDAYS
+                THEN ROUND(
+                    (TRY_CAST(PRICE AS DOUBLE) / (end_BILLCYCLE - start_BILLCYCLE)
+                        * (end_BILLCYCLE - PARAMETER_DATE_D))
+                    + (TRY_CAST(q2_PRICE AS DOUBLE) / (end_BILLCYCLE - start_BILLCYCLE)
+                        * (xa_TOTAL_NUMDAYS - (end_BILLCYCLE - PARAMETER_DATE_D))), 2)
+
+                WHEN start_BILLCYCLE - 1 <= PARAMETER_DATE_D
+                     AND q2_PARAMETER_DATE IS NOT NULL
+                     AND xa_TOTAL_NUMDAYS >= xa_maxdays
+                THEN ROUND(
+                    (TRY_CAST(PRICE AS DOUBLE) / (end_BILLCYCLE - start_BILLCYCLE)
+                        * (end_BILLCYCLE - PARAMETER_DATE_D))
+                    + (TRY_CAST(q2_PRICE AS DOUBLE) / (end_BILLCYCLE - start_BILLCYCLE)
+                        * ((end_BILLCYCLE - start_BILLCYCLE) - (end_BILLCYCLE - PARAMETER_DATE_D))), 2)
+
+                WHEN start_BILLCYCLE - 1 <= PARAMETER_DATE_D
+                     AND q2_PARAMETER_DATE IS NULL
+                     AND xa_TOTAL_NUMDAYS <> (end_BILLCYCLE - start_BILLCYCLE)
+                     AND xa_TOTAL_NUMDAYS > xa_maxdays
+                THEN ROUND(TRY_CAST(PRICE AS DOUBLE) / (end_BILLCYCLE - start_BILLCYCLE) * xa_maxdays, 2)
+
+                WHEN start_BILLCYCLE - 1 > PARAMETER_DATE_D
+                     AND q2_PARAMETER_DATE IS NULL
+                     AND xa_TOTAL_NUMDAYS <> (end_BILLCYCLE - start_BILLCYCLE)
+                     AND xa_TOTAL_NUMDAYS >= xa_maxdays
+                     AND (end_BILLCYCLE - start_BILLCYCLE) < xa_maxdays
+                THEN ROUND(TRY_CAST(PRICE AS DOUBLE) / (end_BILLCYCLE - start_BILLCYCLE)
+                        * (end_BILLCYCLE - start_BILLCYCLE), 2)
+
+                WHEN start_BILLCYCLE - 1 > PARAMETER_DATE_D
+                     AND q2_PARAMETER_DATE IS NULL
+                     AND xa_TOTAL_NUMDAYS <> (end_BILLCYCLE - start_BILLCYCLE)
+                     AND xa_TOTAL_NUMDAYS > xa_maxdays
+                     AND (end_BILLCYCLE - start_BILLCYCLE) = xa_maxdays
+                THEN ROUND(TRY_CAST(PRICE AS DOUBLE) / (end_BILLCYCLE - start_BILLCYCLE) * xa_maxdays, 2)
+
+                ELSE ROUND(TRY_CAST(PRICE AS DOUBLE) / (end_BILLCYCLE - start_BILLCYCLE) * xa_TOTAL_NUMDAYS, 2)
+            END AS COMPUTED_PRICE
+        FROM q1_q2_xa
+    ),
+
+    BSCS AS (
+        SELECT *,
+            RANK() OVER (PARTITION BY SID ORDER BY PARAMETER_DATE_D DESC) AS rnk1
+        FROM priced
+        QUALIFY rnk1 = 1
+    )
+
+    SELECT
+        RUN_DATE, SID, SRVSTATUS, INTERVAL_DAYS, ACTIVE_DAYS,
+        PRICE_XML, PRICE_CURRCODE, SRVCHARGEAMOUNT, PRICE_BSCS_in_Currency
+    FROM (
+        SELECT DISTINCT
+            b.RUN_DATE,
+            b.SID,
+            x.SRVSTATUS,
+            (b.end_BILLCYCLE - b.start_BILLCYCLE) AS INTERVAL_DAYS,
+            CASE WHEN xa.TOTAL_NUMDAYS <= (b.end_BILLCYCLE - b.start_BILLCYCLE)
+                 THEN xa.TOTAL_NUMDAYS ELSE x.NUMDAYS END AS ACTIVE_DAYS,
+            CASE WHEN xa.TOTAL_NUMDAYS <= (b.end_BILLCYCLE - b.start_BILLCYCLE)
+                 THEN xa.TOTAL_PRICE ELSE x.PRICE END AS PRICE_XML,
+            x.PRICE_CURRCODE,
+            CASE WHEN xa.TOTAL_NUMDAYS <= (b.end_BILLCYCLE - b.start_BILLCYCLE)
+                 THEN xa.TOTAL_SRVCHARGE ELSE x.SRVCHARGEAMOUNT END AS SRVCHARGEAMOUNT,
+            CASE
+                WHEN b.count_sid > 1 THEN
+                    ROUND(CASE x.PRICE_CURRCODE
+                            WHEN 'EGP' THEN b.SUM_price
+                            WHEN 'EUR' THEN b.SUM_price / 33.42275
+                            WHEN 'USD' THEN b.SUM_price / 6.085
+                          END, 2)
+                ELSE
+                    ROUND(CASE x.PRICE_CURRCODE
+                            WHEN 'EGP' THEN b.COMPUTED_PRICE
+                            WHEN 'EUR' THEN b.COMPUTED_PRICE / 33.42275
+                            WHEN 'USD' THEN b.COMPUTED_PRICE / 6.085
+                          END, 2)
+            END AS PRICE_BSCS_in_Currency
+        FROM XML x
+        LEFT JOIN BSCS b ON x.SID = b.SID
+        LEFT JOIN XML_AGG xa ON x.SID = xa.SID
+    )
+    WHERE SID IS NOT NULL
+    """)
+
+    return query.df()
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Run the SDSL reconciliation query once for a target month, covering every BC in a single pass."
+    )
+    parser.add_argument(
+        "--run-date",
+        default=None,
+        help="Any single date (YYYYMMDD) within the target month - only its year/month is used "
+             "(default: today). One pass now covers every BC cutoff day in that month automatically, "
+             "since each row's own real RUN_DATE determines its own cycle match.",
+    )
+    parser.add_argument(
+        "--month",
+        default=None,
+        help="Target month as YYYYMM. Used instead of --run-date if both are given. "
+             "Defaults to the current month if neither --run-date nor --month is given.",
+    )
+    args = parser.parse_args()
+
+    if args.month:
+        run_date = f"{args.month}01"  # any day in the target month works; the day itself is unused
+    elif args.run_date:
+        run_date = args.run_date
+    else:
+        run_date = datetime.today().strftime("%Y%m%d")
+
+    logger.info(f"Running reconciliation for month {run_date[:6]}")
+
+    con = duckdb_connection()
+    try:
+        df = run_reconciliation_for_date(con, run_date)
+    except FileNotFoundError as e:
+        logger.warning(f"No data available for month {run_date[:6]} - writing an empty result. Reason: {e}")
+        df = pd.DataFrame(columns=RESULT_COLUMNS)
+    except Exception as e:
+        logger.error(f"FAILED - {e}", exc_info=True)
+        sys.exit(1)
+
+    output_path = f"/RAIDdata/PI/SDSL/NEW_SDSL/out/sdsl_reconciliation_{run_date[:6]}.csv"
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+    df.to_csv(output_path, index=False)
+
+    logger.info(f"Wrote {len(df)} row(s) -> {output_path}")
+
+
+if __name__ == "__main__":
+    main()
