@@ -1,18 +1,7 @@
-SELECT COUNT(*) rows_to_delete
-FROM  (SELECT ROW_NUMBER() OVER (PARTITION BY msisdn ORDER BY ROWID) rn
-       FROM   KPI_RESULT_TABLE
-       WHERE  run_date >= DATE '2026-12-13'
-       AND    run_date <  DATE '2026-12-14')
-WHERE  rn > 1
+RUN_DATE	SID	SrvStatus	INTERVAL_DAYS	ACTIVE_DAYS	PRICE_XML	Price_CurrCode	SRVCHARGEAMOUNT	PRICE_BSCS_in_Currency
 
-==============================================================================================
+12/11/2026	1011344/31	a	30	30	158333.33	EGP	158333.33	316666.66
+12/11/2026	1011344/31	a	30	30	41666.67	EGP	41666.67	316666.66
 
-DELETE FROM KPI_RESULT_TABLE
-WHERE  ROWID IN (
-         SELECT rid
-         FROM  (SELECT ROWID rid,
-                       ROW_NUMBER() OVER (PARTITION BY msisdn ORDER BY ROWID) rn
-                FROM   KPI_RESULT_TABLE
-                WHERE  run_date >= DATE '2026-12-13'
-                AND    run_date <  DATE '2026-12-14')
-         WHERE  rn > 1)
+12/11/2026	1011607/2	a	30	30	50000	EGP	50000	100000
+12/11/2026	1011607/2	a	30	30	29166	EGP	29166	100000
