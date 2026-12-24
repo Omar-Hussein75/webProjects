@@ -1,32 +1,60 @@
-C:\ProgramData\anaconda3\Lib\site-packages\paramiko\pkey.py:82: CryptographyDeprecationWarning: TripleDES has been moved to cryptography.hazmat.decrepit.ciphers.algorithms.TripleDES and will be removed from this module in 48.0.0.
-  "cipher": algorithms.TripleDES,
-C:\ProgramData\anaconda3\Lib\site-packages\paramiko\transport.py:219: CryptographyDeprecationWarning: Blowfish has been moved to cryptography.hazmat.decrepit.ciphers.algorithms.Blowfish and will be removed from this module in 45.0.0.
-  "class": algorithms.Blowfish,
-C:\ProgramData\anaconda3\Lib\site-packages\paramiko\transport.py:243: CryptographyDeprecationWarning: TripleDES has been moved to cryptography.hazmat.decrepit.ciphers.algorithms.TripleDES and will be removed from this module in 48.0.0.
-  "class": algorithms.TripleDES,
----------------------------------------------------------------------------
-NameError                                 Traceback (most recent call last)
-Cell In[1], line 362
-    358     return 0
-    361 if __name__ == "__main__":
---> 362     sys.exit(main())
-
-Cell In[1], line 338, in main()
-    337 def main():
---> 338     setup_logging()
-    339     log.info(
-    340         "PI Mismatch Tool started: user=%s machine=%s pid=%d python=%s paramiko=%s",
-    341         getpass.getuser(), socket.gethostname(), os.getpid(),
-    342         sys.version.split()[0], paramiko.__version__,
-    343     )
-    344     log.info("Source: %s | Archive: %s | Remote: %s:%s",
-    345              SOURCE_DIR, ARCHIVE_DIR, SFTP_HOST, SFTP_REMOTE_DIR)
-
-Cell In[1], line 79, in setup_logging()
-     76     root.addHandler(console)
-     78 # Fall back to the user's home folder if the script's folder is read-only.
----> 79 for base in (Path(__file__).resolve().parent, Path.home()):
-     80     log_file = base / "logs" / "pi_mismatch_tool.log"
-     81     try:
-
-NameError: name '__file__' is not defined
+2026-12-24 18:40:58,724 INFO     [pi_mismatch] Log file: C:\Users\V26OMohamed16\logs\pi_mismatch_tool.log
+2026-12-24 18:40:58,726 INFO     [pi_mismatch] PI Mismatch Tool started: user=V26OMohamed16 machine=DCHQFMSREP pid=9196 python=3.12.7 paramiko=2.8.1
+2026-12-24 18:40:58,727 INFO     [pi_mismatch] Source: C:\PI_MISMATCH_TOOL | Archive: E:\SharePoint_PI_Mismatch_Tool\Out | Remote: 10.179.9.211:/project/PI_MISMATCH_TOOL/requests
+2026-12-24 18:40:58,728 INFO     [pi_mismatch] C:\PI_MISMATCH_TOOL contains: 457.json, desktop.ini, in/, in_reverse/, permission_test.txt
+2026-12-24 18:40:58,729 ERROR    [pi_mismatch] SFTP CHECK FAILED
+Traceback (most recent call last):
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 338, in check
+    with sftp_session():
+         ^^^^^^^^^^^^^^
+  File "C:\ProgramData\anaconda3\Lib\contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 145, in sftp_session
+    raise RuntimeError(
+RuntimeError: Environment variable raidprd123 is not set for Windows user V26OMohamed16
+2026-12-24 18:40:58,774 INFO     [pi_mismatch] Detected 457.json
+2026-12-24 18:41:03,776 ERROR    [pi_mismatch] Attempt 1 failed, retrying in 10s
+Traceback (most recent call last):
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 311, in run_forever
+    self.run_once()
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 274, in run_once
+    with sftp_session() as sftp:
+         ^^^^^^^^^^^^^^
+  File "C:\ProgramData\anaconda3\Lib\contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 145, in sftp_session
+    raise RuntimeError(
+RuntimeError: Environment variable raidprd123 is not set for Windows user V26OMohamed16
+2026-12-24 18:41:13,780 ERROR    [pi_mismatch] Attempt 2 failed, retrying in 20s
+Traceback (most recent call last):
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 311, in run_forever
+    self.run_once()
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 274, in run_once
+    with sftp_session() as sftp:
+         ^^^^^^^^^^^^^^
+  File "C:\ProgramData\anaconda3\Lib\contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 145, in sftp_session
+    raise RuntimeError(
+RuntimeError: Environment variable raidprd123 is not set for Windows user V26OMohamed16
+2026-12-24 18:41:33,784 ERROR    [pi_mismatch] Attempt 3 failed, retrying in 40s
+Traceback (most recent call last):
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 311, in run_forever
+    self.run_once()
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 274, in run_once
+    with sftp_session() as sftp:
+         ^^^^^^^^^^^^^^
+  File "C:\ProgramData\anaconda3\Lib\contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 145, in sftp_session
+    raise RuntimeError(
+RuntimeError: Environment variable raidprd123 is not set for Windows user V26OMohamed16
+2026-12-24 18:42:13,788 ERROR    [pi_mismatch] Attempt 4 failed, retrying in 80s
+Traceback (most recent call last):
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 311, in run_forever
+    self.run_once()
+  File "C:\Users\V26OMohamed16\AppData\Local\Temp\5\ipykernel_9196\1394286582.py", line 274, in run_once
