@@ -64,6 +64,325 @@ done
 
 echo "All CSV files processed"
 ===========================================================================================================
+
+<Or completeeval="true">
+	<RuleBlock>
+		<Iif>
+			<Or>
+				<StrMatch field="rdr_correlationId" search="* "/>
+				<StrMatch field="rdr_correlationId" search=" *"/>
+			</Or>
+			<False/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<RuleBlock>
+			<Assign append="False" constant="TIBCO" target="MONITORING_POINT"/>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_statusCode"/>
+						<Equals constant="" target="rdr_statusCode"/>
+						<Equals constant="null" ignorecase="True" target="rdr_statusCode"/>
+					</Or>
+				</Not>
+				<Iif>
+					<StrMatch field="rdr_statusCode" ignorecase="True" search="0"/>
+					<Assign append="False" constant="Success" target="STATUS"/>
+					<Assign append="False" constant="Fail" target="STATUS"/>
+				</Iif>
+				<Assign append="False" constant="_N" target="STATUS"/>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_fees"/>
+						<Equals constant="" target="rdr_fees"/>
+						<Equals constant="null" ignorecase="True" target="rdr_fees"/>
+					</Or>
+				</Not>
+				<RuleBlock>
+					<StrReplace replace="" search="EGP" source="rdr_fees"/>
+					<StrReplace replace="" search=" " source="rdr_fees"/>
+				</RuleBlock>
+				<Assign append="False" constant="0" target="rdr_fees"/>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_action"/>
+						<Equals constant="" target="rdr_action"/>
+						<Equals constant="null" ignorecase="True" target="rdr_action"/>
+					</Or>
+				</Not>
+				<Assign append="False" source="rdr_action" target="action"/>
+				<Assign append="False" constant="_N" target="action"/>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_channel_id"/>
+						<Equals constant="" target="rdr_channel_id"/>
+						<Equals constant="null" ignorecase="True" target="rdr_channel_id"/>
+					</Or>
+				</Not>
+				<Assign append="False" source="rdr_channel_id" target="channel_id"/>
+				<Assign append="False" constant="_N" target="channel_id"/>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_correlationId"/>
+						<Equals constant="" target="rdr_correlationId"/>
+						<Equals constant="null" ignorecase="True" target="rdr_correlationId"/>
+					</Or>
+				</Not>
+				<And>
+					<Iif>
+						<StrMatch field="rdr_correlationId" ignorecase="true" search="*;*"/>
+						<And>
+							<RegExpPart field="rdr_correlationId" group="1" pattern="(.*)\;(.*)" target="correlationId"/>
+							<RegExpPart field="rdr_correlationId" group="2" pattern="(.*)\;(.*)" target="paymob_id"/>
+						</And>
+						<And>
+							<Assign append="False" source="rdr_correlationId" target="correlationId"/>
+							<Assign append="False" constant="_N" target="paymob_id"/>
+						</And>
+					</Iif>
+				</And>
+				<And>
+					<Assign append="False" constant="_N" target="correlationId"/>
+					<Assign append="False" constant="_N" target="paymob_id"/>
+				</And>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_MSISDN"/>
+						<Equals constant="" target="rdr_MSISDN"/>
+						<Equals constant="null" ignorecase="True" target="rdr_MSISDN"/>
+					</Or>
+				</Not>
+				<Assign append="False" source="rdr_MSISDN" target="MSISDN"/>
+				<Assign append="False" constant="_N" target="MSISDN"/>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<LogMessage iserror="False" loglevel="100" message="Time is {0}">
+				<field source="rdr_TIMESTAMP"/>
+			</LogMessage>
+			<StrReplace replace="" search="-" source="rdr_TIMESTAMP"/>
+			<StrReplace replace="" search="/" source="rdr_TIMESTAMP"/>
+			<StrReplace replace="" search="T" source="rdr_TIMESTAMP"/>
+			<StrReplace replace="" search="+" source="rdr_TIMESTAMP"/>
+			<StrReplace replace="" search=":" source="rdr_TIMESTAMP"/>
+			<SubString from="1" length="14" source="rdr_TIMESTAMP"/>
+			<SubString from="1" length="8" source="rdr_TIMESTAMP" target="START_DATE"/>
+			<SubString from="9" length="2" source="rdr_TIMESTAMP" target="START_HOUR"/>
+			<Assign append="False" source="rdr_TIMESTAMP" target="START_TIME"/>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_error"/>
+						<Equals constant="" target="rdr_error"/>
+						<Equals constant="null" ignorecase="True" target="rdr_error"/>
+					</Or>
+				</Not>
+				<Assign append="False" source="rdr_error" target="ERROR"/>
+				<Assign append="False" constant="_N" target="ERROR"/>
+			</Iif>
+		</RuleBlock>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Equals constant="CI_LOGS" target="rdr_log_type"/>
+			<SetOutput output="1"/>
+		</Iif>
+	</RuleBlock>
+</Or>
+
+==================================================================================
+
+
+Or completeeval="true">
+	<RuleBlock>
+		<Iif>
+			<Or>
+				<StrMatch field="rdr_correlationId" search="* "/>
+				<StrMatch field="rdr_correlationId" search=" *"/>
+			</Or>
+			<False/>
+		</Iif>
+	</RuleBlock>
+	<RuleBlock>
+		<RuleBlock>
+			<Assign append="False" constant="TIBCO" target="MONITORING_POINT"/>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_statusCode"/>
+						<Equals constant="" target="rdr_statusCode"/>
+						<Equals constant="null" ignorecase="True" target="rdr_statusCode"/>
+					</Or>
+				</Not>
+				<Iif>
+					<StrMatch field="rdr_statusCode" ignorecase="True" search="0"/>
+					<Assign append="False" constant="Success" target="STATUS"/>
+					<Assign append="False" constant="Fail" target="STATUS"/>
+				</Iif>
+				<Assign append="False" constant="_N" target="STATUS"/>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_fees"/>
+						<Equals constant="" target="rdr_fees"/>
+						<Equals constant="null" ignorecase="True" target="rdr_fees"/>
+					</Or>
+				</Not>
+				<RuleBlock>
+					<StrReplace replace="" search="EGP" source="rdr_fees"/>
+					<StrReplace replace="" search=" " source="rdr_fees"/>
+				</RuleBlock>
+				<Assign append="False" constant="0" target="rdr_fees"/>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_action"/>
+						<Equals constant="" target="rdr_action"/>
+						<Equals constant="null" ignorecase="True" target="rdr_action"/>
+					</Or>
+				</Not>
+				<Assign append="False" source="rdr_action" target="action"/>
+				<Assign append="False" constant="_N" target="action"/>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_channel_id"/>
+						<Equals constant="" target="rdr_channel_id"/>
+						<Equals constant="null" ignorecase="True" target="rdr_channel_id"/>
+					</Or>
+				</Not>
+				<Assign append="False" source="rdr_channel_id" target="channel_id"/>
+				<Assign append="False" constant="_N" target="channel_id"/>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_correlationId"/>
+						<Equals constant="" target="rdr_correlationId"/>
+						<Equals constant="null" ignorecase="True" target="rdr_correlationId"/>
+					</Or>
+				</Not>
+				<And>
+					<Iif>
+						<StrMatch field="rdr_correlationId" ignorecase="true" search="*;*"/>
+						<And>
+							<RegExpPart field="rdr_correlationId" group="1" pattern="(.*)\;(.*)" target="correlationId"/>
+							<RegExpPart field="rdr_correlationId" group="2" pattern="(.*)\;(.*)" target="paymob_id"/>
+						</And>
+						<And>
+							<Assign append="False" source="rdr_correlationId" target="correlationId"/>
+							<Assign append="False" constant="_N" target="paymob_id"/>
+						</And>
+					</Iif>
+				</And>
+				<And>
+					<Assign append="False" constant="_N" target="correlationId"/>
+					<Assign append="False" constant="_N" target="paymob_id"/>
+				</And>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_MSISDN"/>
+						<Equals constant="" target="rdr_MSISDN"/>
+						<Equals constant="null" ignorecase="True" target="rdr_MSISDN"/>
+					</Or>
+				</Not>
+				<Assign append="False" source="rdr_MSISDN" target="MSISDN"/>
+				<Assign append="False" constant="_N" target="MSISDN"/>
+			</Iif>
+		</RuleBlock>
+		<RuleBlock>
+			<LogMessage iserror="False" loglevel="100" message="Time is {0}">
+				<field source="rdr_TIMESTAMP"/>
+			</LogMessage>
+			<StrReplace replace="" search="-" source="rdr_TIMESTAMP"/>
+			<StrReplace replace="" search="/" source="rdr_TIMESTAMP"/>
+			<StrReplace replace="" search="T" source="rdr_TIMESTAMP"/>
+			<StrReplace replace="" search="+" source="rdr_TIMESTAMP"/>
+			<StrReplace replace="" search=":" source="rdr_TIMESTAMP"/>
+			<SubString from="1" length="14" source="rdr_TIMESTAMP"/>
+			<SubString from="1" length="8" source="rdr_TIMESTAMP" target="START_DATE"/>
+			<SubString from="9" length="2" source="rdr_TIMESTAMP" target="START_HOUR"/>
+			<Assign append="False" source="rdr_TIMESTAMP" target="START_TIME"/>
+		</RuleBlock>
+		<RuleBlock>
+			<Iif>
+				<Not>
+					<Or>
+						<IsEmpty field="rdr_error"/>
+						<Equals constant="" target="rdr_error"/>
+						<Equals constant="null" ignorecase="True" target="rdr_error"/>
+					</Or>
+				</Not>
+				<Assign append="False" source="rdr_error" target="ERROR"/>
+				<Assign append="False" constant="_N" target="ERROR"/>
+			</Iif>
+		</RuleBlock>
+	</RuleBlock>
+	<RuleBlock>
+		<Iif>
+			<Equals constant="CI_LOGS" target="rdr_log_type"/>
+			<SetOutput output="1"/>
+		</Iif>
+	</RuleBlock>
+</Or>
+========================================================
+
+filter
+
+<And completeeval="false">
+	<Not>
+		<IsEmpty field="rdr_TIMESTAMP"/>
+	</Not>
+	<Not>
+		<StrMatch field="rdr_correlationId" search="*correlationId*"/>
+	</Not>
+</And>
+
+===========================================================================
+
+
 SELECT DISTINCT
         'TIBCO' AS MONITORING_POINT,
         regexp_extract(filename,'[^/]+$') AS INPUT_FILENAME,
