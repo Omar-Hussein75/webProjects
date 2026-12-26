@@ -1,459 +1,70 @@
+SELECT DISTINCT
+    'TIBCO' AS MONITORING_POINT,
+    regexp_extract(filename, '[^/]+$') AS INPUT_FILENAME,
+    TRY_CAST('{run_date_formatted}' AS DATE) AS RUN_DATE,
+    TRY_CAST("use_case" AS VARCHAR) AS USE_CASE,
 
-cd /RAIDdata/PI/Digital_Journeys/Tibco/in || exit 1
+    CASE
+        WHEN COALESCE(LOWER("correlationId"), '') IN ('', 'null') THEN '_N'
+        WHEN CONTAINS("correlationId", ';') THEN regexp_extract("correlationId", '(.*);(.*)', 1)
+        ELSE "correlationId"
+    END AS CORRELATION_ID,
 
-LOG_FILE="../invalid_files/trimmed_files.log"
+    CASE
+        WHEN COALESCE(LOWER("request_status_code"), '') IN ('', 'null') THEN '_N'
+        WHEN "request_status_code" = '0' THEN 'Success'
+        ELSE 'Fail'
+    END AS STATUS,
 
-for file in $(awk -F',' 'length($15) > 700 {print FILENAME}' *.csv | sort -u)
-do
-    awk -F',' -v OFS=',' '
-    {
-        if (length($15) > 700)
-            $15 = substr($15,1,700)
-        print
-    }
-    ' "$file" > "${file}.tmp"
+    CASE
+        WHEN TRY_CAST("msisdn" AS VARCHAR) ILIKE '20%'
+            THEN TRY_CAST("msisdn" AS VARCHAR)
+        WHEN TRY_CAST("msisdn" AS VARCHAR) ILIKE '1%'
+            THEN '20' || TRY_CAST("msisdn" AS VARCHAR)
+        ELSE '2' || TRY_CAST("msisdn" AS VARCHAR)
+    END AS MSISDN,
 
-    mv "${file}.tmp" "$file"
+    TRY_CAST("timepstamp" AS DATE) AS TIMESTAMP,
 
-    echo "$(date '+%Y-%m-%d %H:%M:%S') - Trimmed: $file" >> "$LOG_FILE"
-done
-================================================================================================
+    CASE
+        WHEN COALESCE(LOWER("action"), '') IN ('', 'null') THEN '_N'
+        ELSE REPLACE("action", ', ', '|')
+    END AS ACTION,
 
-# Directory containing CSV files
-directory="/RAIDdata/PI/Digital_Journeys/Tibco/in"
+    CASE
+        WHEN COALESCE(LOWER("channelId"), '') IN ('', 'null') THEN '_N'
+        ELSE REPLACE("channelId", ', ', '|')
+    END AS CHANNEL_ID,
 
-# Loop over each CSV file in the directory
-for file in "$directory"/*.csv; do
-    # Check if the file is a regular file
-    if [ -f "$file" ]; then
+    CASE
+        WHEN COALESCE(LOWER("fees"), '') IN ('', 'null') THEN '0'
+        ELSE REPLACE(REPLACE("fees", 'EGP', ''), ' ', '')
+    END AS CHARGE,
 
-        # Create a temporary file to store unique records
-        temp_file=$(mktemp)
+    CASE
+        WHEN CONTAINS("correlationId", ';') THEN regexp_extract("correlationId", '(.*);(.*)', 2)
+        ELSE '_N'
+    END AS PAYMOB_ID,
 
-        # Remove duplicates and keep only one record of each
-        awk '!seen[$0]++' "$file" > "$temp_file"
+    CASE
+        WHEN COALESCE(LOWER("message"), '') IN ('', 'null') THEN '_N'
+        WHEN NOT CONTAINS("message", ',') THEN SUBSTR("message", 1, 700)
+        WHEN LENGTH(SPLIT_PART("message", ',', 1)) > 699
+        THEN REPLACE(
+            SUBSTR("message", 1, 699)
+            || SUBSTR("message", LENGTH(SPLIT_PART("message", ',', 1)) + 1),
+            ', ', '|'
+        )
+        ELSE REPLACE("message", ', ', '|')
+    END AS ERROR,
 
-        # Overwrite the original file with unique records
-        mv "$temp_file" "$file"
-        chmod 777 "$file"
-    fi
-done
+    SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 1, 8) AS START_DATE,
+    SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 9, 2) AS START_HOUR,
+    SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 1, 14) AS START_TIME,
 
-echo "All CSV files processed"
-=============================================================================================
+    COUNT(*) AS COUNT_TRX
 
-# Directory containing CSV files
-directory="/RAIDdata/PI/Digital_Journeys/Tibco/in"
-
-# Loop over each CSV file in the directory
-for file in "$directory"/*.csv; do
-    # Check if the file is a regular file
-    if [ -f "$file" ]; then
-
-        # Create a temporary file to store unique records
-        temp_file=$(mktemp)
-
-        # Remove commas in ""
-        awk '{gsub(/, /, "|"); print}' "$file" > "$temp_file"
-
-        # Overwrite the original file with unique records
-        mv "$temp_file" "$file"
-        chmod 777 "$file"
-    fi
-done
-
-echo "All CSV files processed"
-===========================================================================================================
-
-<Or completeeval="true">
-	<RuleBlock>
-		<Iif>
-			<Or>
-				<StrMatch field="rdr_correlationId" search="* "/>
-				<StrMatch field="rdr_correlationId" search=" *"/>
-			</Or>
-			<False/>
-		</Iif>
-	</RuleBlock>
-	<RuleBlock>
-		<RuleBlock>
-			<Assign append="False" constant="TIBCO" target="MONITORING_POINT"/>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_statusCode"/>
-						<Equals constant="" target="rdr_statusCode"/>
-						<Equals constant="null" ignorecase="True" target="rdr_statusCode"/>
-					</Or>
-				</Not>
-				<Iif>
-					<StrMatch field="rdr_statusCode" ignorecase="True" search="0"/>
-					<Assign append="False" constant="Success" target="STATUS"/>
-					<Assign append="False" constant="Fail" target="STATUS"/>
-				</Iif>
-				<Assign append="False" constant="_N" target="STATUS"/>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_fees"/>
-						<Equals constant="" target="rdr_fees"/>
-						<Equals constant="null" ignorecase="True" target="rdr_fees"/>
-					</Or>
-				</Not>
-				<RuleBlock>
-					<StrReplace replace="" search="EGP" source="rdr_fees"/>
-					<StrReplace replace="" search=" " source="rdr_fees"/>
-				</RuleBlock>
-				<Assign append="False" constant="0" target="rdr_fees"/>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_action"/>
-						<Equals constant="" target="rdr_action"/>
-						<Equals constant="null" ignorecase="True" target="rdr_action"/>
-					</Or>
-				</Not>
-				<Assign append="False" source="rdr_action" target="action"/>
-				<Assign append="False" constant="_N" target="action"/>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_channel_id"/>
-						<Equals constant="" target="rdr_channel_id"/>
-						<Equals constant="null" ignorecase="True" target="rdr_channel_id"/>
-					</Or>
-				</Not>
-				<Assign append="False" source="rdr_channel_id" target="channel_id"/>
-				<Assign append="False" constant="_N" target="channel_id"/>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_correlationId"/>
-						<Equals constant="" target="rdr_correlationId"/>
-						<Equals constant="null" ignorecase="True" target="rdr_correlationId"/>
-					</Or>
-				</Not>
-				<And>
-					<Iif>
-						<StrMatch field="rdr_correlationId" ignorecase="true" search="*;*"/>
-						<And>
-							<RegExpPart field="rdr_correlationId" group="1" pattern="(.*)\;(.*)" target="correlationId"/>
-							<RegExpPart field="rdr_correlationId" group="2" pattern="(.*)\;(.*)" target="paymob_id"/>
-						</And>
-						<And>
-							<Assign append="False" source="rdr_correlationId" target="correlationId"/>
-							<Assign append="False" constant="_N" target="paymob_id"/>
-						</And>
-					</Iif>
-				</And>
-				<And>
-					<Assign append="False" constant="_N" target="correlationId"/>
-					<Assign append="False" constant="_N" target="paymob_id"/>
-				</And>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_MSISDN"/>
-						<Equals constant="" target="rdr_MSISDN"/>
-						<Equals constant="null" ignorecase="True" target="rdr_MSISDN"/>
-					</Or>
-				</Not>
-				<Assign append="False" source="rdr_MSISDN" target="MSISDN"/>
-				<Assign append="False" constant="_N" target="MSISDN"/>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<LogMessage iserror="False" loglevel="100" message="Time is {0}">
-				<field source="rdr_TIMESTAMP"/>
-			</LogMessage>
-			<StrReplace replace="" search="-" source="rdr_TIMESTAMP"/>
-			<StrReplace replace="" search="/" source="rdr_TIMESTAMP"/>
-			<StrReplace replace="" search="T" source="rdr_TIMESTAMP"/>
-			<StrReplace replace="" search="+" source="rdr_TIMESTAMP"/>
-			<StrReplace replace="" search=":" source="rdr_TIMESTAMP"/>
-			<SubString from="1" length="14" source="rdr_TIMESTAMP"/>
-			<SubString from="1" length="8" source="rdr_TIMESTAMP" target="START_DATE"/>
-			<SubString from="9" length="2" source="rdr_TIMESTAMP" target="START_HOUR"/>
-			<Assign append="False" source="rdr_TIMESTAMP" target="START_TIME"/>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_error"/>
-						<Equals constant="" target="rdr_error"/>
-						<Equals constant="null" ignorecase="True" target="rdr_error"/>
-					</Or>
-				</Not>
-				<Assign append="False" source="rdr_error" target="ERROR"/>
-				<Assign append="False" constant="_N" target="ERROR"/>
-			</Iif>
-		</RuleBlock>
-	</RuleBlock>
-	<RuleBlock>
-		<Iif>
-			<Equals constant="CI_LOGS" target="rdr_log_type"/>
-			<SetOutput output="1"/>
-		</Iif>
-	</RuleBlock>
-</Or>
-
-==================================================================================
-
-
-Or completeeval="true">
-	<RuleBlock>
-		<Iif>
-			<Or>
-				<StrMatch field="rdr_correlationId" search="* "/>
-				<StrMatch field="rdr_correlationId" search=" *"/>
-			</Or>
-			<False/>
-		</Iif>
-	</RuleBlock>
-	<RuleBlock>
-		<RuleBlock>
-			<Assign append="False" constant="TIBCO" target="MONITORING_POINT"/>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_statusCode"/>
-						<Equals constant="" target="rdr_statusCode"/>
-						<Equals constant="null" ignorecase="True" target="rdr_statusCode"/>
-					</Or>
-				</Not>
-				<Iif>
-					<StrMatch field="rdr_statusCode" ignorecase="True" search="0"/>
-					<Assign append="False" constant="Success" target="STATUS"/>
-					<Assign append="False" constant="Fail" target="STATUS"/>
-				</Iif>
-				<Assign append="False" constant="_N" target="STATUS"/>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_fees"/>
-						<Equals constant="" target="rdr_fees"/>
-						<Equals constant="null" ignorecase="True" target="rdr_fees"/>
-					</Or>
-				</Not>
-				<RuleBlock>
-					<StrReplace replace="" search="EGP" source="rdr_fees"/>
-					<StrReplace replace="" search=" " source="rdr_fees"/>
-				</RuleBlock>
-				<Assign append="False" constant="0" target="rdr_fees"/>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_action"/>
-						<Equals constant="" target="rdr_action"/>
-						<Equals constant="null" ignorecase="True" target="rdr_action"/>
-					</Or>
-				</Not>
-				<Assign append="False" source="rdr_action" target="action"/>
-				<Assign append="False" constant="_N" target="action"/>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_channel_id"/>
-						<Equals constant="" target="rdr_channel_id"/>
-						<Equals constant="null" ignorecase="True" target="rdr_channel_id"/>
-					</Or>
-				</Not>
-				<Assign append="False" source="rdr_channel_id" target="channel_id"/>
-				<Assign append="False" constant="_N" target="channel_id"/>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_correlationId"/>
-						<Equals constant="" target="rdr_correlationId"/>
-						<Equals constant="null" ignorecase="True" target="rdr_correlationId"/>
-					</Or>
-				</Not>
-				<And>
-					<Iif>
-						<StrMatch field="rdr_correlationId" ignorecase="true" search="*;*"/>
-						<And>
-							<RegExpPart field="rdr_correlationId" group="1" pattern="(.*)\;(.*)" target="correlationId"/>
-							<RegExpPart field="rdr_correlationId" group="2" pattern="(.*)\;(.*)" target="paymob_id"/>
-						</And>
-						<And>
-							<Assign append="False" source="rdr_correlationId" target="correlationId"/>
-							<Assign append="False" constant="_N" target="paymob_id"/>
-						</And>
-					</Iif>
-				</And>
-				<And>
-					<Assign append="False" constant="_N" target="correlationId"/>
-					<Assign append="False" constant="_N" target="paymob_id"/>
-				</And>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_MSISDN"/>
-						<Equals constant="" target="rdr_MSISDN"/>
-						<Equals constant="null" ignorecase="True" target="rdr_MSISDN"/>
-					</Or>
-				</Not>
-				<Assign append="False" source="rdr_MSISDN" target="MSISDN"/>
-				<Assign append="False" constant="_N" target="MSISDN"/>
-			</Iif>
-		</RuleBlock>
-		<RuleBlock>
-			<LogMessage iserror="False" loglevel="100" message="Time is {0}">
-				<field source="rdr_TIMESTAMP"/>
-			</LogMessage>
-			<StrReplace replace="" search="-" source="rdr_TIMESTAMP"/>
-			<StrReplace replace="" search="/" source="rdr_TIMESTAMP"/>
-			<StrReplace replace="" search="T" source="rdr_TIMESTAMP"/>
-			<StrReplace replace="" search="+" source="rdr_TIMESTAMP"/>
-			<StrReplace replace="" search=":" source="rdr_TIMESTAMP"/>
-			<SubString from="1" length="14" source="rdr_TIMESTAMP"/>
-			<SubString from="1" length="8" source="rdr_TIMESTAMP" target="START_DATE"/>
-			<SubString from="9" length="2" source="rdr_TIMESTAMP" target="START_HOUR"/>
-			<Assign append="False" source="rdr_TIMESTAMP" target="START_TIME"/>
-		</RuleBlock>
-		<RuleBlock>
-			<Iif>
-				<Not>
-					<Or>
-						<IsEmpty field="rdr_error"/>
-						<Equals constant="" target="rdr_error"/>
-						<Equals constant="null" ignorecase="True" target="rdr_error"/>
-					</Or>
-				</Not>
-				<Assign append="False" source="rdr_error" target="ERROR"/>
-				<Assign append="False" constant="_N" target="ERROR"/>
-			</Iif>
-		</RuleBlock>
-	</RuleBlock>
-	<RuleBlock>
-		<Iif>
-			<Equals constant="CI_LOGS" target="rdr_log_type"/>
-			<SetOutput output="1"/>
-		</Iif>
-	</RuleBlock>
-</Or>
-========================================================
-
-filter
-
-<And completeeval="false">
-	<Not>
-		<IsEmpty field="rdr_TIMESTAMP"/>
-	</Not>
-	<Not>
-		<StrMatch field="rdr_correlationId" search="*correlationId*"/>
-	</Not>
-</And>
-
-===========================================================================
-
-
--- One row per unique source line per file, like awk '!seen[$0]++' (t holds every CSV column + filename)
-SELECT DISTINCT ON (t)
-        'TIBCO' AS MONITORING_POINT,
-        regexp_extract(filename, '[^/]+$') AS INPUT_FILENAME,
-        TRY_CAST('{run_date_formatted}' AS DATE) AS RUN_DATE,
-
-        -- XML regex (.*);(.*) is greedy, so it splits on the LAST ';'
-        CASE
-            WHEN COALESCE(LOWER("correlationId"), '') IN ('', 'null') THEN '_N'
-            WHEN CONTAINS("correlationId", ';') THEN regexp_extract("correlationId", '(.*);(.*)', 1)
-            ELSE "correlationId"
-        END AS CORRELATION_ID,
-
-        CASE
-            WHEN COALESCE(LOWER("request_status_code"), '') IN ('', 'null') THEN '_N'
-            WHEN "request_status_code" = '0' THEN 'Success'
-            ELSE 'Fail'
-        END AS STATUS,
-
-        -- The XML passes MSISDN through unchanged (no '20' / '2' prefix)
-        CASE
-            WHEN COALESCE(LOWER("msisdn"), '') IN ('', 'null') THEN '_N'
-            ELSE "msisdn"
-        END AS MSISDN,
-
-        TRY_CAST("timepstamp" AS DATE) AS TIMESTAMP,
-
-        CASE
-            WHEN COALESCE(LOWER("action"), '') IN ('', 'null') THEN '_N'
-            ELSE REPLACE("action", ', ', '|')
-        END AS ACTION,
-
-        CASE
-            WHEN COALESCE(LOWER("channelId"), '') IN ('', 'null') THEN '_N'
-            ELSE REPLACE("channelId", ', ', '|')
-        END AS CHANNEL_ID,
-
-        CASE
-            WHEN COALESCE(LOWER("fees"), '') IN ('', 'null') THEN '0'
-            ELSE REPLACE(REPLACE("fees", 'EGP', ''), ' ', '')
-        END AS CHARGE,
-
-        CASE
-            WHEN CONTAINS("correlationId", ';') THEN regexp_extract("correlationId", '(.*);(.*)', 2)
-            ELSE '_N'
-        END AS PAYMOB_ID,
-
-        -- Bash trims column 15 as split on EVERY comma, so only the text before the message's first comma
-        -- is cut to 700 (699 here: a message containing a comma is quoted, and awk counts the quote).
-        -- It then turns ', ' into '|'
-        CASE
-            WHEN COALESCE(LOWER("message"), '') IN ('', 'null') THEN '_N'
-            WHEN NOT CONTAINS("message", ',') THEN SUBSTR("message", 1, 700)
-            WHEN LENGTH(SPLIT_PART("message", ',', 1)) > 699
-            THEN REPLACE(SUBSTR("message", 1, 699)
-                         || SUBSTR("message", LENGTH(SPLIT_PART("message", ',', 1)) + 1), ', ', '|')
-            ELSE REPLACE("message", ', ', '|')
-        END AS ERROR,
-
-        -- XML: remove - / T + : then keep 14 characters (YYYYMMDDHHMMSS)
-        SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 1, 8)  AS START_DATE,
-        SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 9, 2)  AS START_HOUR,
-        SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 1, 14) AS START_TIME
-
-    FROM {TIBCO_SRC} AS t
-
-    -- XML filter: timestamp present, no repeated header lines (COALESCE keeps rows with an empty correlationId)
-    WHERE COALESCE("timepstamp", '') <> ''
-      AND COALESCE("correlationId", '') NOT LIKE '%correlationId%'
-    -- XML first RuleBlock: reject a correlationId that starts or ends with a space
-      AND COALESCE("correlationId", '') NOT LIKE ' %'
-      AND COALESCE("correlationId", '') NOT LIKE '% '
-    -- XML last RuleBlock: only CI_LOGS records are output (rdr_log_type = CSV column use_case)
-      AND "use_case" = 'CI_LOGS'
+FROM {TIBCO_SRC} AS t
+WHERE USE_CASE <> 'CI_LOGS'
+GROUP BY ALL
+    
