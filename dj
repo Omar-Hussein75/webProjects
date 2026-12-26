@@ -455,3 +455,5 @@ SELECT DISTINCT ON (t)
     -- XML first RuleBlock: reject a correlationId that starts or ends with a space
       AND COALESCE("correlationId", '') NOT LIKE ' %'
       AND COALESCE("correlationId", '') NOT LIKE '% '
+    -- XML last RuleBlock: only CI_LOGS records are output (rdr_log_type = CSV column use_case)
+      AND "use_case" = 'CI_LOGS'
