@@ -449,12 +449,8 @@ SELECT DISTINCT ON (t)
 
     FROM {TIBCO_SRC} AS t
 
-    -- XML last RuleBlock: only CI_LOGS records are output (rdr_log_type).
-    -- REQUIRED if the CSV has a log type column: put its real header name here and uncomment.
-    WHERE TRUE
-    --  AND "log_type" = 'CI_LOGS'
     -- XML filter: timestamp present, no repeated header lines (COALESCE keeps rows with an empty correlationId)
-      AND COALESCE("timepstamp", '') <> ''
+    WHERE COALESCE("timepstamp", '') <> ''
       AND COALESCE("correlationId", '') NOT LIKE '%correlationId%'
     -- XML first RuleBlock: reject a correlationId that starts or ends with a space
       AND COALESCE("correlationId", '') NOT LIKE ' %'
