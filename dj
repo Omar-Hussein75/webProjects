@@ -1,6 +1,5 @@
-con.sql("""
-SELECT INPUT_FILENAME, START_DATE, START_HOUR, COUNT(*) AS ROW_COUNT
-FROM df
-GROUP BY ALL
-ORDER BY ALL
-""").show(max_rows=1000)
+SELECT
+    COUNT(DISTINCT hash(t)) FILTER (WHERE "use_case" <> 'CI_LOGS') AS lines_per_file,
+    COUNT(DISTINCT hash(REPLACE(CAST(t AS VARCHAR), filename, ''))) FILTER (WHERE "use_case" <> 'CI_LOGS') AS lines_across_files,
+    COUNT(DISTINCT hash(t)) FILTER (WHERE COALESCE("use_case", '') = '') AS empty_use_case
+FROM {TIBCO_SRC} AS t
