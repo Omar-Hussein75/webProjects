@@ -1,5 +1,4 @@
-SELECT
-    COUNT(DISTINCT hash(t)) FILTER (WHERE "use_case" <> 'CI_LOGS') AS lines_per_file,
-    COUNT(DISTINCT hash(REPLACE(CAST(t AS VARCHAR), filename, ''))) FILTER (WHERE "use_case" <> 'CI_LOGS') AS lines_across_files,
-    COUNT(DISTINCT hash(t)) FILTER (WHERE COALESCE("use_case", '') = '') AS empty_use_case
-FROM {TIBCO_SRC} AS t
+lines_per_file │ lines_across_files │ empty_use_case │
+│     int64      │       int64        │     int64      │
+├────────────────┼────────────────────┼────────────────┤
+│        2149208 │            2148861 │              0 
