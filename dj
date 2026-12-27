@@ -1,8 +1,6 @@
-SELECT
-    COUNT(DISTINCT "correlationId") AS ids,
-    COUNT(DISTINCT hash("correlationId", "action", "channelId")) AS id_action_channel,
-    COUNT(DISTINCT hash("correlationId", "request_status_code" = '0', "msisdn", "action", "channelId", "fees", SUBSTR("message", 1, 700), SUBSTR("timepstamp", 1, 19))) AS original_msisdn,
-    COUNT(DISTINCT hash("correlationId", "request_status_code" = '0', "msisdn", "action", "channelId", "fees", SUBSTR("message", 1, 700), "timepstamp")) AS original_msisdn_full_time,
-    COUNT(DISTINCT hash("correlationId", "request_status_code" = '0', "msisdn", "action", "channelId", "fees", SUBSTR("message", 1, 700), SUBSTR("timepstamp", 1, 19), filename)) AS original_msisdn_per_file
-FROM {TIBCO_SRC} AS t
-WHERE "use_case" <> 'CI_LOGS'
+───────┬───────────────────┬─────────────────┬───────────────────────────┬──────────────────────────┐
+│   ids   │ id_action_channel │ original_msisdn │ original_msisdn_full_time │ original_msisdn_per_file │
+│  int64  │       int64       │      int64      │           int64           │          int64           │
+├─────────┼───────────────────┼─────────────────┼───────────────────────────┼──────────────────────────┤
+│ 2131566 │           2136301 │         2144968 │                   2148689 │                  2147169 │
+└─────────┴───────────────────┴─────────────────┴───────────────────────────┴──────────────────────────┘
