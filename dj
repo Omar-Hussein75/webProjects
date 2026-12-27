@@ -1,108 +1,583 @@
-import os
-import sys
+ total_rows │
+│   int64    │
+├────────────┤
+│    2147992 │
+└────────────┘
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-sys.path.insert(0, PROJECT_ROOT)
-
-from config.duckdb_connection import duckdb_connection
-
-con = duckdb_connection()
-
-run_date = "20261124"
-run_date_formatted = f"{run_date[:4]}-{run_date[4:6]}-{run_date[6:]}"
-
-# All TIBCO files; the START_DATE filter below picks the run date
-tibco_path = "/RAIDdata/PI/Digital_Journeys/Tibco/in/tibco_*.csv"
-
-TIBCO_SRC = f"""read_csv_auto(
-    '{tibco_path}',
-    ignore_errors = TRUE,
-    all_varchar = TRUE,
-    filename = TRUE
-)"""
-
-tibco_query = f"""
-SELECT DISTINCT
-    'TIBCO' AS MONITORING_POINT,
-    regexp_extract(filename, '[^/]+$') AS INPUT_FILENAME,
-    TRY_CAST('{run_date_formatted}' AS DATE) AS RUN_DATE,
-    TRY_CAST("use_case" AS VARCHAR) AS USE_CASE,
-
-    CASE
-        WHEN COALESCE(LOWER("correlationId"), '') IN ('', 'null') THEN '_N'
-        WHEN CONTAINS("correlationId", ';') THEN regexp_extract("correlationId", '(.*);(.*)', 1)
-        ELSE "correlationId"
-    END AS CORRELATION_ID,
-
-    CASE
-        WHEN COALESCE(LOWER("request_status_code"), '') IN ('', 'null') THEN '_N'
-        WHEN "request_status_code" = '0' THEN 'Success'
-        ELSE 'Fail'
-    END AS STATUS,
-
-    CASE
-        WHEN TRY_CAST("msisdn" AS VARCHAR) ILIKE '20%'
-            THEN TRY_CAST("msisdn" AS VARCHAR)
-        WHEN TRY_CAST("msisdn" AS VARCHAR) ILIKE '1%'
-            THEN '20' || TRY_CAST("msisdn" AS VARCHAR)
-        ELSE '2' || TRY_CAST("msisdn" AS VARCHAR)
-    END AS MSISDN,
-
-    TRY_CAST("timepstamp" AS DATE) AS TIMESTAMP,
-
-    CASE
-        WHEN COALESCE(LOWER("action"), '') IN ('', 'null') THEN '_N'
-        ELSE REPLACE("action", ', ', '|')
-    END AS ACTION,
-
-    CASE
-        WHEN COALESCE(LOWER("channelId"), '') IN ('', 'null') THEN '_N'
-        ELSE REPLACE("channelId", ', ', '|')
-    END AS CHANNEL_ID,
-
-    CASE
-        WHEN COALESCE(LOWER("fees"), '') IN ('', 'null') THEN '0'
-        ELSE REPLACE(REPLACE("fees", 'EGP', ''), ' ', '')
-    END AS CHARGE,
-
-    CASE
-        WHEN CONTAINS("correlationId", ';') THEN regexp_extract("correlationId", '(.*);(.*)', 2)
-        ELSE '_N'
-    END AS PAYMOB_ID,
-
-    CASE
-        WHEN COALESCE(LOWER("message"), '') IN ('', 'null') THEN '_N'
-        WHEN NOT CONTAINS("message", ',') THEN SUBSTR("message", 1, 700)
-        WHEN LENGTH(SPLIT_PART("message", ',', 1)) > 699
-        THEN REPLACE(
-            SUBSTR("message", 1, 699)
-            || SUBSTR("message", LENGTH(SPLIT_PART("message", ',', 1)) + 1),
-            ', ', '|'
-        )
-        ELSE REPLACE("message", ', ', '|')
-    END AS ERROR,
-
-    SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 1, 8) AS START_DATE,
-    SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 9, 2) AS START_HOUR,
-    SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 1, 14) AS START_TIME,
-
-    COUNT(*) AS COUNT_TRX
-
-FROM {TIBCO_SRC} AS t
-WHERE USE_CASE <> 'CI_LOGS'
-  AND START_DATE = REPLACE('{run_date_formatted}', '-', '')
-GROUP BY ALL
-"""
-
-con.execute(f"CREATE OR REPLACE TEMP TABLE tibco_result AS {tibco_query}")
-
-# Total to compare with the main system
-con.sql("SELECT COUNT(*) AS total_rows FROM tibco_result").show()
-
-# Which files the rows came from
-con.sql("""
-SELECT INPUT_FILENAME, COUNT(*) AS ROW_COUNT
-FROM tibco_result
-GROUP BY ALL
-ORDER BY ALL
-""").show(max_rows=1000)
+┌──────────────────────────┬───────────┐
+│      INPUT_FILENAME      │ ROW_COUNT │
+│         varchar          │   int64   │
+├──────────────────────────┼───────────┤
+│ tibco_20261124010127.csv │      6168 │
+│ tibco_20261124010236.csv │      4340 │
+│ tibco_20261124010412.csv │      3908 │
+│ tibco_20261124010445.csv │      3107 │
+│ tibco_20261124010555.csv │      2281 │
+│ tibco_20261124010731.csv │      4325 │
+│ tibco_20261124010747.csv │      4076 │
+│ tibco_20261124010910.csv │      4135 │
+│ tibco_20261124011143.csv │      6371 │
+│ tibco_20261124011245.csv │      5610 │
+│ tibco_20261124011415.csv │      2590 │
+│ tibco_20261124011447.csv │      3043 │
+│ tibco_20261124011557.csv │      3153 │
+│ tibco_20261124011733.csv │      4298 │
+│ tibco_20261124011749.csv │      4018 │
+│ tibco_20261124011911.csv │      3863 │
+│ tibco_20261124012159.csv │      6159 │
+│ tibco_20261124012249.csv │      3671 │
+│ tibco_20261124012426.csv │      2939 │
+│ tibco_20261124012448.csv │      2643 │
+│ tibco_20261124012558.csv │      2869 │
+│ tibco_20261124012734.csv │      4331 │
+│ tibco_20261124012750.csv │      4464 │
+│ tibco_20261124012913.csv │      3908 │
+│ tibco_20261124013210.csv │      6082 │
+│ tibco_20261124013254.csv │      3438 │
+│ tibco_20261124013428.csv │      2792 │
+│ tibco_20261124013449.csv │      2476 │
+│ tibco_20261124013601.csv │      2358 │
+│ tibco_20261124013736.csv │      3717 │
+│ tibco_20261124013750.csv │      4871 │
+│ tibco_20261124013915.csv │      4272 │
+│ tibco_20261124014223.csv │      6569 │
+│ tibco_20261124014310.csv │      3399 │
+│ tibco_20261124014433.csv │      2298 │
+│ tibco_20261124014451.csv │      2318 │
+│ tibco_20261124014603.csv │      2476 │
+│ tibco_20261124014737.csv │      4239 │
+│ tibco_20261124014753.csv │      4063 │
+│ tibco_20261124014916.csv │      3961 │
+│ tibco_20261124015316.csv │      6319 │
+│ tibco_20261124015440.csv │      2476 │
+│ tibco_20261124015443.csv │      3287 │
+│ tibco_20261124015456.csv │      2284 │
+│ tibco_20261124015607.csv │      1956 │
+│ tibco_20261124015738.csv │      4022 │
+│ tibco_20261124015754.csv │      4075 │
+│ tibco_20261124015927.csv │      4577 │
+│ tibco_20261124020346.csv │      6533 │
+│ tibco_20261124020441.csv │      1923 │
+│ tibco_20261124020456.csv │      2128 │
+│ tibco_20261124020509.csv │      3418 │
+│ tibco_20261124020608.csv │      2333 │
+│ tibco_20261124020741.csv │      4413 │
+│ tibco_20261124020759.csv │      4316 │
+│ tibco_20261124020928.csv │      4280 │
+│ tibco_20261124021358.csv │      6459 │
+│ tibco_20261124021447.csv │      1980 │
+│ tibco_20261124021458.csv │      2471 │
+│ tibco_20261124021516.csv │      2924 │
+│ tibco_20261124021610.csv │      1753 │
+│ tibco_20261124021742.csv │      4440 │
+│ tibco_20261124021802.csv │      3803 │
+│ tibco_20261124021929.csv │      4384 │
+│ tibco_20261124022415.csv │      6878 │
+│ tibco_20261124022449.csv │      2246 │
+│ tibco_20261124022459.csv │      2089 │
+│ tibco_20261124022529.csv │      2857 │
+│ tibco_20261124022612.csv │      1785 │
+│ tibco_20261124022743.csv │      4116 │
+│ tibco_20261124022804.csv │      4056 │
+│ tibco_20261124022932.csv │      3835 │
+│ tibco_20261124023435.csv │      6569 │
+│ tibco_20261124023451.csv │      1723 │
+│ tibco_20261124023500.csv │      1956 │
+│ tibco_20261124023533.csv │      2727 │
+│ tibco_20261124023629.csv │      1845 │
+│ tibco_20261124023748.csv │      3643 │
+│ tibco_20261124023808.csv │      4190 │
+│ tibco_20261124023938.csv │      4234 │
+│ tibco_20261124024453.csv │      1903 │
+│ tibco_20261124024506.csv │      6104 │
+│ tibco_20261124024508.csv │      1514 │
+│ tibco_20261124024539.csv │      2204 │
+│ tibco_20261124024638.csv │      1466 │
+│ tibco_20261124024757.csv │      3489 │
+│ tibco_20261124024810.csv │      3964 │
+│ tibco_20261124024941.csv │      4238 │
+│ tibco_20261124025454.csv │      1312 │
+│ tibco_20261124025510.csv │      1510 │
+│ tibco_20261124025545.csv │      2480 │
+│ tibco_20261124025547.csv │      5963 │
+│ tibco_20261124025640.csv │      1641 │
+│ tibco_20261124025759.csv │      3960 │
+│ tibco_20261124025812.csv │      4342 │
+│ tibco_20261124025943.csv │      4121 │
+│ tibco_20261124030456.csv │      1410 │
+│ tibco_20261124030511.csv │      1655 │
+│ tibco_20261124030546.csv │      2291 │
+│ tibco_20261124030605.csv │      5866 │
+│ tibco_20261124030652.csv │      1463 │
+│ tibco_20261124030802.csv │      4333 │
+│ tibco_20261124030814.csv │      4138 │
+│ tibco_20261124030945.csv │      4378 │
+│ tibco_20261124031505.csv │      1231 │
+│ tibco_20261124031513.csv │      1484 │
+│ tibco_20261124031548.csv │      2317 │
+│ tibco_20261124031645.csv │      7974 │
+│ tibco_20261124031653.csv │      1314 │
+│ tibco_20261124031804.csv │      6199 │
+│ tibco_20261124031820.csv │      5658 │
+│ tibco_20261124031955.csv │      6480 │
+│ tibco_20261124032505.csv │      1453 │
+│ tibco_20261124032515.csv │      1233 │
+│ tibco_20261124032550.csv │      2182 │
+│ tibco_20261124032655.csv │      1055 │
+│ tibco_20261124032710.csv │      8213 │
+│ tibco_20261124032805.csv │      4795 │
+│ tibco_20261124032821.csv │      5061 │
+│ tibco_20261124032956.csv │      4815 │
+│ tibco_20261124033509.csv │      1276 │
+│ tibco_20261124033516.csv │      1256 │
+│ tibco_20261124033551.csv │      1773 │
+│ tibco_20261124033657.csv │      1435 │
+│ tibco_20261124033719.csv │      6146 │
+│ tibco_20261124033807.csv │      4217 │
+│ tibco_20261124033827.csv │      4135 │
+│ tibco_20261124033957.csv │      4029 │
+│ tibco_20261124034513.csv │       875 │
+│ tibco_20261124034518.csv │      1270 │
+│ tibco_20261124034553.csv │      1792 │
+│ tibco_20261124034659.csv │      1193 │
+│ tibco_20261124034809.csv │      4040 │
+│ tibco_20261124034826.csv │      5943 │
+│ tibco_20261124034834.csv │      4586 │
+│ tibco_20261124035006.csv │      3900 │
+│ tibco_20261124035520.csv │      1284 │
+│ tibco_20261124035527.csv │      1096 │
+│ tibco_20261124035554.csv │      1598 │
+│ tibco_20261124035701.csv │      1057 │
+│ tibco_20261124035811.csv │      4057 │
+│ tibco_20261124035836.csv │      3981 │
+│ tibco_20261124035853.csv │      7235 │
+│ tibco_20261124040008.csv │      3940 │
+│ tibco_20261124040521.csv │      1264 │
+│ tibco_20261124040529.csv │      1245 │
+│ tibco_20261124040556.csv │      1807 │
+│ tibco_20261124040707.csv │      1181 │
+│ tibco_20261124040813.csv │      3837 │
+│ tibco_20261124040840.csv │      3942 │
+│ tibco_20261124040911.csv │      6750 │
+│ tibco_20261124041014.csv │      3874 │
+│ tibco_20261124041523.csv │       948 │
+│ tibco_20261124041530.csv │      1341 │
+│ tibco_20261124041558.csv │      1397 │
+│ tibco_20261124041708.csv │      1100 │
+│ tibco_20261124041814.csv │      4088 │
+│ tibco_20261124041842.csv │      4188 │
+│ tibco_20261124041940.csv │      6089 │
+│ tibco_20261124042016.csv │      3760 │
+│ tibco_20261124042532.csv │       812 │
+│ tibco_20261124042538.csv │       948 │
+│ tibco_20261124042600.csv │      1344 │
+│ tibco_20261124042711.csv │      1230 │
+│ tibco_20261124042816.csv │      4200 │
+│ tibco_20261124042845.csv │      4269 │
+│ tibco_20261124043017.csv │      4239 │
+│ tibco_20261124043022.csv │      6078 │
+│ tibco_20261124043533.csv │      1157 │
+│ tibco_20261124043540.csv │       707 │
+│ tibco_20261124043609.csv │      1325 │
+│ tibco_20261124043713.csv │      1060 │
+│ tibco_20261124043821.csv │      3540 │
+│ tibco_20261124043847.csv │      4125 │
+│ tibco_20261124044018.csv │      4183 │
+│ tibco_20261124044049.csv │      6679 │
+│ tibco_20261124044535.csv │       878 │
+│ tibco_20261124044541.csv │      1139 │
+│ tibco_20261124044611.csv │      1326 │
+│ tibco_20261124044715.csv │       735 │
+│ tibco_20261124044823.csv │      4256 │
+│ tibco_20261124044850.csv │      4288 │
+│ tibco_20261124045020.csv │      3954 │
+│ tibco_20261124045204.csv │      6886 │
+│ tibco_20261124045537.csv │       839 │
+│ tibco_20261124045543.csv │       916 │
+│ tibco_20261124045612.csv │      1333 │
+│ tibco_20261124045717.csv │       814 │
+│ tibco_20261124045825.csv │      3714 │
+│ tibco_20261124045854.csv │      4714 │
+│ tibco_20261124050022.csv │      4025 │
+│ tibco_20261124050247.csv │      7493 │
+│ tibco_20261124050538.csv │       628 │
+│ tibco_20261124050545.csv │       981 │
+│ tibco_20261124050613.csv │      1462 │
+│ tibco_20261124050718.csv │       993 │
+│ tibco_20261124050827.csv │      3787 │
+│ tibco_20261124050856.csv │      3899 │
+│ tibco_20261124051024.csv │      3924 │
+│ tibco_20261124051309.csv │      7294 │
+│ tibco_20261124051541.csv │       859 │
+│ tibco_20261124051551.csv │       822 │
+│ tibco_20261124051616.csv │      1220 │
+│ tibco_20261124051724.csv │       957 │
+│ tibco_20261124051828.csv │      3923 │
+│ tibco_20261124051901.csv │      3944 │
+│ tibco_20261124052025.csv │      4059 │
+│ tibco_20261124052330.csv │      6979 │
+│ tibco_20261124052543.csv │       732 │
+│ tibco_20261124052553.csv │       894 │
+│ tibco_20261124052617.csv │      1343 │
+│ tibco_20261124052726.csv │       848 │
+│ tibco_20261124052829.csv │      3571 │
+│ tibco_20261124052902.csv │      4603 │
+│ tibco_20261124053026.csv │      4394 │
+│ tibco_20261124053402.csv │      7334 │
+│ tibco_20261124053544.csv │      1057 │
+│ tibco_20261124053556.csv │      1119 │
+│ tibco_20261124053619.csv │      1429 │
+│ tibco_20261124053727.csv │       837 │
+│ tibco_20261124053836.csv │      4141 │
+│ tibco_20261124053904.csv │      4805 │
+│ tibco_20261124054028.csv │      4119 │
+│ tibco_20261124054434.csv │      7633 │
+│ tibco_20261124054546.csv │       984 │
+│ tibco_20261124054558.csv │       984 │
+│ tibco_20261124054621.csv │      1871 │
+│ tibco_20261124054728.csv │      1214 │
+│ tibco_20261124054838.csv │      4361 │
+│ tibco_20261124054907.csv │      4483 │
+│ tibco_20261124055029.csv │      5199 │
+│ tibco_20261124055526.csv │      6570 │
+│ tibco_20261124055558.csv │      1119 │
+│ tibco_20261124055600.csv │       900 │
+│ tibco_20261124055622.csv │      1356 │
+│ tibco_20261124055730.csv │      1498 │
+│ tibco_20261124055844.csv │      4821 │
+│ tibco_20261124055908.csv │      5059 │
+│ tibco_20261124060031.csv │      4310 │
+│ tibco_20261124060600.csv │      1231 │
+│ tibco_20261124060601.csv │      1225 │
+│ tibco_20261124060605.csv │      7248 │
+│ tibco_20261124060624.csv │      1552 │
+│ tibco_20261124060731.csv │      1191 │
+│ tibco_20261124060844.csv │      4293 │
+│ tibco_20261124060910.csv │      5159 │
+│ tibco_20261124061032.csv │      4423 │
+│ tibco_20261124061601.csv │      1444 │
+│ tibco_20261124061604.csv │      1306 │
+│ tibco_20261124061625.csv │      1685 │
+│ tibco_20261124061637.csv │      8051 │
+│ tibco_20261124061732.csv │      1196 │
+│ tibco_20261124061847.csv │      4563 │
+│ tibco_20261124061913.csv │      4575 │
+│ tibco_20261124062034.csv │      4480 │
+│ tibco_20261124062603.csv │      1416 │
+│ tibco_20261124062606.csv │      1093 │
+│ tibco_20261124062627.csv │      2199 │
+│ tibco_20261124062706.csv │      7829 │
+│ tibco_20261124062734.csv │      1197 │
+│ tibco_20261124062850.csv │      4580 │
+│ tibco_20261124062914.csv │      4168 │
+│ tibco_20261124063035.csv │      4665 │
+│ tibco_20261124063607.csv │      1250 │
+│ tibco_20261124063610.csv │      1450 │
+│ tibco_20261124063633.csv │      2351 │
+│ tibco_20261124063719.csv │      7030 │
+│ tibco_20261124063737.csv │      1233 │
+│ tibco_20261124063852.csv │      4345 │
+│ tibco_20261124063924.csv │      5042 │
+│ tibco_20261124064037.csv │      4243 │
+│ tibco_20261124064609.csv │      1498 │
+│ tibco_20261124064611.csv │      1450 │
+│ tibco_20261124064634.csv │      2283 │
+│ tibco_20261124064741.csv │      1548 │
+│ tibco_20261124064830.csv │      7219 │
+│ tibco_20261124064855.csv │      4231 │
+│ tibco_20261124064926.csv │      4486 │
+│ tibco_20261124065041.csv │      4801 │
+│ tibco_20261124065609.csv │      1555 │
+│ tibco_20261124065613.csv │      1895 │
+│ tibco_20261124065636.csv │      2436 │
+│ tibco_20261124065742.csv │      1396 │
+│ tibco_20261124065853.csv │      8153 │
+│ tibco_20261124065858.csv │      4375 │
+│ tibco_20261124065928.csv │      4798 │
+│ tibco_20261124070043.csv │      5041 │
+│ tibco_20261124070620.csv │      1929 │
+│ tibco_20261124070621.csv │      1940 │
+│ tibco_20261124070637.csv │      2575 │
+│ tibco_20261124070744.csv │      1928 │
+│ tibco_20261124070859.csv │      4899 │
+│ tibco_20261124070929.csv │      4925 │
+│ tibco_20261124071047.csv │      4732 │
+│ tibco_20261124071621.csv │      2250 │
+│ tibco_20261124071623.csv │      2280 │
+│ tibco_20261124071639.csv │      2818 │
+│ tibco_20261124071746.csv │      1723 │
+│ tibco_20261124071903.csv │      4586 │
+│ tibco_20261124071935.csv │      4843 │
+│ tibco_20261124071943.csv │      8168 │
+│ tibco_20261124072049.csv │      4825 │
+│ tibco_20261124072623.csv │      2001 │
+│ tibco_20261124072624.csv │      2173 │
+│ tibco_20261124072641.csv │      3623 │
+│ tibco_20261124072748.csv │      1854 │
+│ tibco_20261124072904.csv │      5116 │
+│ tibco_20261124072938.csv │      4900 │
+│ tibco_20261124073003.csv │      7346 │
+│ tibco_20261124073050.csv │      4898 │
+│ tibco_20261124073624.csv │      1953 │
+│ tibco_20261124073626.csv │      2213 │
+│ tibco_20261124073643.csv │      3580 │
+│ tibco_20261124073807.csv │      2326 │
+│ tibco_20261124073906.csv │      5164 │
+│ tibco_20261124073940.csv │      4705 │
+│ tibco_20261124074024.csv │      7501 │
+│ tibco_20261124074052.csv │      4672 │
+│ tibco_20261124074626.csv │      2414 │
+│ tibco_20261124074627.csv │      2420 │
+│ tibco_20261124074645.csv │      3286 │
+│ tibco_20261124074809.csv │      2098 │
+│ tibco_20261124074909.csv │      4719 │
+│ tibco_20261124074944.csv │      4424 │
+│ tibco_20261124075052.csv │      7960 │
+│ tibco_20261124075053.csv │      4910 │
+│ tibco_20261124075629.csv │      2324 │
+│ tibco_20261124075633.csv │      2127 │
+│ tibco_20261124075646.csv │      3226 │
+│ tibco_20261124075810.csv │      2586 │
+│ tibco_20261124075911.csv │      5192 │
+│ tibco_20261124075949.csv │      4860 │
+│ tibco_20261124080054.csv │      4410 │
+│ tibco_20261124080128.csv │      7602 │
+│ tibco_20261124080631.csv │      2302 │
+│ tibco_20261124080635.csv │      2340 │
+│ tibco_20261124080648.csv │      3306 │
+│ tibco_20261124080812.csv │      2870 │
+│ tibco_20261124080912.csv │      5300 │
+│ tibco_20261124080951.csv │      4938 │
+│ tibco_20261124081057.csv │      4469 │
+│ tibco_20261124081157.csv │      7606 │
+│ tibco_20261124081631.csv │      2418 │
+│ tibco_20261124081637.csv │      2447 │
+│ tibco_20261124081650.csv │      3842 │
+│ tibco_20261124081814.csv │      2687 │
+│ tibco_20261124081915.csv │      4974 │
+│ tibco_20261124081952.csv │      4531 │
+│ tibco_20261124082057.csv │      4952 │
+│ tibco_20261124082218.csv │      7881 │
+│ tibco_20261124082635.csv │      2710 │
+│ tibco_20261124082639.csv │      2648 │
+│ tibco_20261124082651.csv │      3395 │
+│ tibco_20261124082816.csv │      2401 │
+│ tibco_20261124082918.csv │      5457 │
+│ tibco_20261124082953.csv │      4496 │
+│ tibco_20261124083101.csv │      4458 │
+│ tibco_20261124083301.csv │      7554 │
+│ tibco_20261124083637.csv │      2464 │
+│ tibco_20261124083640.csv │      2579 │
+│ tibco_20261124083653.csv │      4071 │
+│ tibco_20261124083818.csv │      2535 │
+│ tibco_20261124083920.csv │      5613 │
+│ tibco_20261124083955.csv │      4309 │
+│ tibco_20261124084102.csv │      5137 │
+│ tibco_20261124084323.csv │      7784 │
+│ tibco_20261124084639.csv │      2722 │
+│ tibco_20261124084646.csv │      3075 │
+│ tibco_20261124084657.csv │      3772 │
+│ tibco_20261124084819.csv │      2606 │
+│ tibco_20261124084925.csv │      4804 │
+│ tibco_20261124084958.csv │      4796 │
+│ tibco_20261124085103.csv │      4103 │
+│ tibco_20261124085358.csv │      7622 │
+│ tibco_20261124085640.csv │      2596 │
+│ tibco_20261124085649.csv │      2854 │
+│ tibco_20261124085701.csv │      3994 │
+│ tibco_20261124085821.csv │      2640 │
+│ tibco_20261124085926.csv │      4844 │
+│ tibco_20261124090000.csv │      4918 │
+│ tibco_20261124090104.csv │      4653 │
+│ tibco_20261124090429.csv │      7275 │
+│ tibco_20261124090642.csv │      3152 │
+│ tibco_20261124090651.csv │      3326 │
+│ tibco_20261124090703.csv │      4826 │
+│ tibco_20261124090824.csv │      3863 │
+│ tibco_20261124090929.csv │      5105 │
+│ tibco_20261124091004.csv │      4778 │
+│ tibco_20261124091108.csv │      4495 │
+│ tibco_20261124091448.csv │      7726 │
+│ tibco_20261124091644.csv │      2646 │
+│ tibco_20261124091653.csv │      2712 │
+│ tibco_20261124091705.csv │      4100 │
+│ tibco_20261124091826.csv │      3438 │
+│ tibco_20261124091929.csv │      4475 │
+│ tibco_20261124092007.csv │      4732 │
+│ tibco_20261124092109.csv │      4941 │
+│ tibco_20261124092505.csv │      6900 │
+│ tibco_20261124092647.csv │      3314 │
+│ tibco_20261124092654.csv │      2800 │
+│ tibco_20261124092707.csv │      4452 │
+│ tibco_20261124092828.csv │      3207 │
+│ tibco_20261124092931.csv │      5080 │
+│ tibco_20261124093008.csv │      5082 │
+│ tibco_20261124093111.csv │      4474 │
+│ tibco_20261124093531.csv │      6933 │
+│ tibco_20261124093648.csv │      2656 │
+│ tibco_20261124093703.csv │      3262 │
+│ tibco_20261124093712.csv │      4609 │
+│ tibco_20261124093830.csv │      2811 │
+│ tibco_20261124093932.csv │      4577 │
+│ tibco_20261124094010.csv │      5033 │
+│ tibco_20261124094113.csv │      4992 │
+│ tibco_20261124094545.csv │      7352 │
+│ tibco_20261124094650.csv │      2928 │
+│ tibco_20261124094705.csv │      3070 │
+│ tibco_20261124094728.csv │      4777 │
+│ tibco_20261124094832.csv │      3349 │
+│ tibco_20261124094934.csv │      4442 │
+│ tibco_20261124095011.csv │      4709 │
+│ tibco_20261124095115.csv │      4957 │
+│ tibco_20261124095622.csv │      7621 │
+│ tibco_20261124095652.csv │      3730 │
+│ tibco_20261124095707.csv │      3074 │
+│ tibco_20261124095732.csv │      5343 │
+│ tibco_20261124095833.csv │      2894 │
+│ tibco_20261124095936.csv │      4993 │
+│ tibco_20261124100013.csv │      5033 │
+│ tibco_20261124100120.csv │      4376 │
+│ tibco_20261124100635.csv │      7535 │
+│ tibco_20261124100701.csv │      3194 │
+│ tibco_20261124100709.csv │      3257 │
+│ tibco_20261124100739.csv │      5036 │
+│ tibco_20261124100834.csv │      3946 │
+│ tibco_20261124100938.csv │      4470 │
+│ tibco_20261124101020.csv │      4524 │
+│ tibco_20261124101126.csv │      4782 │
+│ tibco_20261124101650.csv │      7501 │
+│ tibco_20261124101701.csv │      3209 │
+│ tibco_20261124101713.csv │      3052 │
+│ tibco_20261124101752.csv │      5071 │
+│ tibco_20261124101836.csv │      3471 │
+│ tibco_20261124101941.csv │      4288 │
+│ tibco_20261124102025.csv │      4203 │
+│ tibco_20261124102127.csv │      4825 │
+│ tibco_20261124102657.csv │      5988 │
+│ tibco_20261124102703.csv │      3271 │
+│ tibco_20261124102716.csv │      3167 │
+│ tibco_20261124102800.csv │      5843 │
+│ tibco_20261124102838.csv │      2824 │
+│ tibco_20261124102943.csv │      4878 │
+│ tibco_20261124103027.csv │      4510 │
+│ tibco_20261124103130.csv │      3923 │
+│ tibco_20261124103705.csv │      3577 │
+│ tibco_20261124103708.csv │      6645 │
+│ tibco_20261124103718.csv │      3473 │
+│ tibco_20261124103808.csv │      5329 │
+│ tibco_20261124103839.csv │      3036 │
+│ tibco_20261124103946.csv │      3839 │
+│ tibco_20261124104029.csv │      4157 │
+│ tibco_20261124104132.csv │      3938 │
+│ tibco_20261124104707.csv │      3283 │
+│ tibco_20261124104719.csv │      3429 │
+│ tibco_20261124104723.csv │      6400 │
+│ tibco_20261124104823.csv │      5953 │
+│ tibco_20261124104841.csv │      3553 │
+│ tibco_20261124104950.csv │      4486 │
+│ tibco_20261124105031.csv │      4025 │
+│ tibco_20261124105133.csv │      4033 │
+│ tibco_20261124105709.csv │      4029 │
+│ tibco_20261124105722.csv │      3828 │
+│ tibco_20261124105810.csv │      6367 │
+│ tibco_20261124105833.csv │      6435 │
+│ tibco_20261124105843.csv │      4235 │
+│ tibco_20261124105952.csv │      4114 │
+│ tibco_20261124110032.csv │      3677 │
+│ tibco_20261124110135.csv │      4476 │
+│ tibco_20261124110711.csv │      3831 │
+│ tibco_20261124110724.csv │      4561 │
+│ tibco_20261124110813.csv │      6422 │
+│ tibco_20261124110839.csv │      6522 │
+│ tibco_20261124110845.csv │      4123 │
+│ tibco_20261124110954.csv │      3737 │
+│ tibco_20261124111034.csv │      4021 │
+│ tibco_20261124111137.csv │      4263 │
+│ tibco_20261124111713.csv │      3807 │
+│ tibco_20261124111725.csv │      3365 │
+│ tibco_20261124111815.csv │      5245 │
+│ tibco_20261124111847.csv │      3513 │
+│ tibco_20261124111956.csv │      3688 │
+│ tibco_20261124112036.csv │      4222 │
+│ tibco_20261124112139.csv │      3789 │
+│ tibco_20261124112715.csv │      3451 │
+│ tibco_20261124112728.csv │      3999 │
+│ tibco_20261124112819.csv │      5489 │
+│ tibco_20261124112849.csv │      4113 │
+│ tibco_20261124112852.csv │      6059 │
+│ tibco_20261124113000.csv │      4028 │
+│ tibco_20261124113039.csv │      4221 │
+│ tibco_20261124113141.csv │      3242 │
+│ tibco_20261124113717.csv │      4027 │
+│ tibco_20261124113731.csv │      3491 │
+│ tibco_20261124113822.csv │      5735 │
+│ tibco_20261124113850.csv │      3533 │
+│ tibco_20261124113858.csv │      5991 │
+│ tibco_20261124114002.csv │      3674 │
+│ tibco_20261124114040.csv │      3597 │
+│ tibco_20261124114142.csv │      3728 │
+│ tibco_20261124114718.csv │      3719 │
+│ tibco_20261124114732.csv │      3622 │
+│ tibco_20261124114827.csv │      5348 │
+│ tibco_20261124114851.csv │      3853 │
+│ tibco_20261124114912.csv │      5578 │
+│ tibco_20261124115003.csv │      3429 │
+│ tibco_20261124115042.csv │      3397 │
+│ tibco_20261124115153.csv │      3350 │
+│ tibco_20261124115720.csv │      3911 │
+│ tibco_20261124115734.csv │      3865 │
+│ tibco_20261124115833.csv │      5188 │
+│ tibco_20261124115854.csv │      3810 │
+│ tibco_20261124115924.csv │      5498 │
+│ tibco_20261124120108.csv │       905 │
+│ tibco_20261124120353.csv │      1765 │
+│ tibco_20261124120424.csv │      1829 │
+│ tibco_20261124120543.csv │      2300 │
+│ tibco_20261124120722.csv │      4199 │
+│ tibco_20261124120736.csv │      4032 │
+│ tibco_20261124120857.csv │      3852 │
+│ tibco_20261124120932.csv │      5927 │
+│ tibco_20261124121129.csv │      6973 │
+│ tibco_20261124121355.csv │      4574 │
+│ tibco_20261124121426.csv │      4147 │
+│ tibco_20261124121545.csv │      4020 │
+│ tibco_20261124121723.csv │      4356 │
+│ tibco_20261124121740.csv │      3674 │
+│ tibco_20261124121859.csv │      3167 │
+│ tibco_20261124121947.csv │      6469 │
+│ tibco_20261124122139.csv │      6211 │
+│ tibco_20261124122357.csv │      3864 │
+│ tibco_20261124122436.csv │      3755 │
+│ tibco_20261124122548.csv │      3852 │
+│ tibco_20261124122725.csv │      3754 │
+│ tibco_20261124122741.csv │      3772 │
+│ tibco_20261124122902.csv │      3933 │
+│ tibco_20261124123006.csv │      6773 │
+│ tibco_20261124123151.csv │      5185 │
+│ tibco_20261124123408.csv │      3563 │
+│ tibco_20261124123438.csv │      3783 │
+│ tibco_20261124123549.csv │      3425 │
+│ tibco_20261124123726.csv │      3994 │
+│ tibco_20261124123742.csv │      3990 │
+│ tibco_20261124123904.csv │      3838 │
+│ tibco_20261124124029.csv │      6790 │
+│ tibco_20261124124158.csv │      5470 │
+│ tibco_20261124124410.csv │      3143 │
+│ tibco_20261124124440.csv │      3700 │
+│ tibco_20261124124551.csv │      3422 │
+│ tibco_20261124124728.csv │      3822 │
+│ tibco_20261124124744.csv │      4392 │
+│ tibco_20261124124905.csv │      4128 │
+│ tibco_20261124125115.csv │      5915 │
+│ tibco_20261124125213.csv │      5146 │
+│ tibco_20261124125411.csv │      3068 │
+│ tibco_20261124125441.csv │      3296 │
+│ tibco_20261124125553.csv │      2790 │
+│ tibco_20261124125729.csv │      4263 │
+│ tibco_20261124125746.csv │      4463 │
+│ tibco_20261124125908.csv │      3980 │
+│ tibco_20261125120005.csv │      4049 │
+│ tibco_20261125120044.csv │      3299 │
+│ tibco_20261125120204.csv │      2657 │
+│ tibco_20261125120837.csv │       842 │
+├──────────────────────────┴───────────
