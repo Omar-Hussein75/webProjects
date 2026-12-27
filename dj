@@ -4,3 +4,76 @@
 ├─────────┼───────────────────┼─────────────────┼───────────────────────────┼──────────────────────────┤
 │ 2131566 │           2136301 │         2144968 │                   2148689 │                  2147169 │
 └─────────┴───────────────────┴─────────────────┴───────────────────────────┴──────────────────────────┘
+
+====================================================================================================
+
+SELECT DISTINCT
+    'TIBCO' AS MONITORING_POINT,
+    regexp_extract(filename, '[^/]+$') AS INPUT_FILENAME,
+    TRY_CAST('{run_date_formatted}' AS DATE) AS RUN_DATE,
+    TRY_CAST("use_case" AS VARCHAR) AS USE_CASE,
+
+    CASE
+        WHEN COALESCE(LOWER("correlationId"), '') IN ('', 'null') THEN '_N'
+        WHEN CONTAINS("correlationId", ';') THEN regexp_extract("correlationId", '(.*);(.*)', 1)
+        ELSE "correlationId"
+    END AS CORRELATION_ID,
+
+    CASE
+        WHEN COALESCE(LOWER("request_status_code"), '') IN ('', 'null') THEN '_N'
+        WHEN "request_status_code" = '0' THEN 'Success'
+        ELSE 'Fail'
+    END AS STATUS,
+
+    CASE
+        WHEN TRY_CAST("msisdn" AS VARCHAR) ILIKE '20%'
+            THEN TRY_CAST("msisdn" AS VARCHAR)
+        WHEN TRY_CAST("msisdn" AS VARCHAR) ILIKE '1%'
+            THEN '20' || TRY_CAST("msisdn" AS VARCHAR)
+        ELSE '2' || TRY_CAST("msisdn" AS VARCHAR)
+    END AS MSISDN,
+
+    TRY_CAST("timepstamp" AS DATE) AS TIMESTAMP,
+
+    CASE
+        WHEN COALESCE(LOWER("action"), '') IN ('', 'null') THEN '_N'
+        ELSE REPLACE("action", ', ', '|')
+    END AS ACTION,
+
+    CASE
+        WHEN COALESCE(LOWER("channelId"), '') IN ('', 'null') THEN '_N'
+        ELSE REPLACE("channelId", ', ', '|')
+    END AS CHANNEL_ID,
+
+    CASE
+        WHEN COALESCE(LOWER("fees"), '') IN ('', 'null') THEN '0'
+        ELSE REPLACE(REPLACE("fees", 'EGP', ''), ' ', '')
+    END AS CHARGE,
+
+    CASE
+        WHEN CONTAINS("correlationId", ';') THEN regexp_extract("correlationId", '(.*);(.*)', 2)
+        ELSE '_N'
+    END AS PAYMOB_ID,
+
+    CASE
+        WHEN COALESCE(LOWER("message"), '') IN ('', 'null') THEN '_N'
+        WHEN NOT CONTAINS("message", ',') THEN SUBSTR("message", 1, 700)
+        WHEN LENGTH(SPLIT_PART("message", ',', 1)) > 699
+        THEN REPLACE(
+            SUBSTR("message", 1, 699)
+            || SUBSTR("message", LENGTH(SPLIT_PART("message", ',', 1)) + 1),
+            ', ', '|'
+        )
+        ELSE REPLACE("message", ', ', '|')
+    END AS ERROR,
+
+    SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 1, 8) AS START_DATE,
+    SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 9, 2) AS START_HOUR,
+    SUBSTR(TRANSLATE("timepstamp", '-/T+:', ''), 1, 14) AS START_TIME,
+
+    COUNT(*) AS COUNT_TRX
+
+FROM {TIBCO_SRC} AS t
+WHERE USE_CASE <> 'CI_LOGS'
+  AND START_DATE = REPLACE('{run_date_formatted}', '-', '')
+GROUP BY ALL
