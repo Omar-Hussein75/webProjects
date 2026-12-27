@@ -1,5 +1,6 @@
-total_rows │ other_date │ same_row_in_two_files │ comma_left_in_message │ line_break_in_message │ long_message │
-│   int64    │   int64    │         int64         │         int64         │         int64         │    int64     │
-├────────────┼────────────┼───────────────────────┼───────────────────────┼───────────────────────┼──────────────┤
-│    2147169 │      10024 │                  2201 │                     7 │                    29 │           23 │
-└────────────┴────────────┴───────────────────────┴───────────────────────┴───────────────────────┴──────────────┘
+con.sql("""
+SELECT INPUT_FILENAME, START_DATE, START_HOUR, COUNT(*) AS ROW_COUNT
+FROM df
+GROUP BY ALL
+ORDER BY ALL
+""").show(max_rows=1000)
