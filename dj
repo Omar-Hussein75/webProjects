@@ -1,12 +1,27 @@
-───────┬───────────────────┬─────────────────┬───────────────────────────┬──────────────────────────┐
-│   ids   │ id_action_channel │ original_msisdn │ original_msisdn_full_time │ original_msisdn_per_file │
-│  int64  │       int64       │      int64      │           int64           │          int64           │
-├─────────┼───────────────────┼─────────────────┼───────────────────────────┼──────────────────────────┤
-│ 2131566 │           2136301 │         2144968 │                   2148689 │                  2147169 │
-└─────────┴───────────────────┴─────────────────┴───────────────────────────┴──────────────────────────┘
+import os
+import sys
 
-====================================================================================================
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, PROJECT_ROOT)
 
+from config.duckdb_connection import duckdb_connection
+
+con = duckdb_connection()
+
+run_date = "20261124"
+run_date_formatted = f"{run_date[:4]}-{run_date[4:6]}-{run_date[6:]}"
+
+# All TIBCO files; the START_DATE filter below picks the run date
+tibco_path = "/RAIDdata/PI/Digital_Journeys/Tibco/in/tibco_*.csv"
+
+TIBCO_SRC = f"""read_csv_auto(
+    '{tibco_path}',
+    ignore_errors = TRUE,
+    all_varchar = TRUE,
+    filename = TRUE
+)"""
+
+tibco_query = f"""
 SELECT DISTINCT
     'TIBCO' AS MONITORING_POINT,
     regexp_extract(filename, '[^/]+$') AS INPUT_FILENAME,
@@ -77,3 +92,17 @@ FROM {TIBCO_SRC} AS t
 WHERE USE_CASE <> 'CI_LOGS'
   AND START_DATE = REPLACE('{run_date_formatted}', '-', '')
 GROUP BY ALL
+"""
+
+con.execute(f"CREATE OR REPLACE TEMP TABLE tibco_result AS {tibco_query}")
+
+# Total to compare with the main system
+con.sql("SELECT COUNT(*) AS total_rows FROM tibco_result").show()
+
+# Which files the rows came from
+con.sql("""
+SELECT INPUT_FILENAME, COUNT(*) AS ROW_COUNT
+FROM tibco_result
+GROUP BY ALL
+ORDER BY ALL
+""").show(max_rows=1000)
