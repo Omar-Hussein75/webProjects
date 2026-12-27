@@ -1,12 +1,5 @@
-df = con.query(tibco_query)   # your SQL from dj
-
-con.sql("""
-SELECT
-    COUNT(*) AS total_rows,
-    COUNT(*) FILTER (WHERE START_DATE <> '20261124') AS other_date,
-    COUNT(*) - COUNT(DISTINCT hash(CORRELATION_ID, STATUS, MSISDN, ACTION, CHANNEL_ID, CHARGE, PAYMOB_ID, ERROR, START_TIME, USE_CASE)) AS same_row_in_two_files,
-    COUNT(*) FILTER (WHERE CONTAINS(ERROR, ',')) AS comma_left_in_message,
-    COUNT(*) FILTER (WHERE CONTAINS(ERROR, chr(10))) AS line_break_in_message,
-    COUNT(*) FILTER (WHERE LENGTH(ERROR) >= 699) AS long_message
-FROM df
-""").show()
+total_rows │ other_date │ same_row_in_two_files │ comma_left_in_message │ line_break_in_message │ long_message │
+│   int64    │   int64    │         int64         │         int64         │         int64         │    int64     │
+├────────────┼────────────┼───────────────────────┼───────────────────────┼───────────────────────┼──────────────┤
+│    2147169 │      10024 │                  2201 │                     7 │                    29 │           23 │
+└────────────┴────────────┴───────────────────────┴───────────────────────┴───────────────────────┴──────────────┘
